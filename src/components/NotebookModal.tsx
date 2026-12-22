@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
+import { resolveBroteaColorId } from '../constants/palette';
 import type { Notebook, NotebookColor } from '../types/notes';
+import { ColorPicker } from './ColorPicker';
 import { ModalPortal } from './ModalPortal';
 
 interface NotebookModalProps {
@@ -10,17 +12,6 @@ interface NotebookModalProps {
   onSubmit: (data: { title: string; color: NotebookColor }) => Promise<void> | void;
 }
 
-export const NOTEBOOK_COLORS: {
-  id: NotebookColor;
-  label: string;
-  swatchClass: string;
-}[] = [
-  { id: 'salvia', label: 'Salvia', swatchClass: 'nb-dot-salvia' },
-  { id: 'miel', label: 'Miel', swatchClass: 'nb-dot-miel' },
-  { id: 'terracota', label: 'Terracota', swatchClass: 'nb-dot-terracota' },
-  { id: 'roble', label: 'Roble', swatchClass: 'nb-dot-roble' },
-];
-
 export function NotebookModal({
   mode,
   initialNotebook,
@@ -29,7 +20,7 @@ export function NotebookModal({
 }: NotebookModalProps) {
   const [title, setTitle] = useState(initialNotebook?.title ?? '');
   const [color, setColor] = useState<NotebookColor>(
-    initialNotebook?.color ?? 'salvia'
+    resolveBroteaColorId(initialNotebook?.color)
   );
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,7 +59,7 @@ export function NotebookModal({
     <ModalPortal
       ariaLabelledBy="notebook-modal-title"
       onClose={onClose}
-      maxWidth={440}
+      maxWidth={480}
     >
       <div className="modal-header">
         <div>
@@ -115,32 +106,11 @@ export function NotebookModal({
           {mode !== 'rename' && (
             <div className="form-field">
               <span className="form-label">Color identificador</span>
-              <div
-                className="category-grid"
-                role="group"
-                aria-label="Color del cuaderno"
-              >
-                {NOTEBOOK_COLORS.map((opt) => {
-                  const isSelected = color === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`category-pill-btn ${
-                        isSelected ? 'is-selected' : ''
-                      }`}
-                      onClick={() => setColor(opt.id)}
-                      aria-pressed={isSelected}
-                    >
-                      <span
-                        className={`nb-color-dot ${opt.swatchClass}`}
-                        aria-hidden="true"
-                      />
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <ColorPicker
+                value={color}
+                onChange={setColor}
+                ariaLabel="Color del cuaderno"
+              />
             </div>
           )}
 

@@ -1,4 +1,6 @@
-export type NotebookColor = 'salvia' | 'miel' | 'terracota' | 'roble';
+import type { BroteaColorId } from '../constants/palette';
+
+export type NotebookColor = BroteaColorId;
 
 export type BoardTheme =
   | 'cozy-light'

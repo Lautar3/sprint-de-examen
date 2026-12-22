@@ -1,3 +1,4 @@
+import { resolveBroteaColorId } from '../constants/palette';
 import { supabase } from '../lib/supabase';
 import type {
   BoardElement,
@@ -20,7 +21,7 @@ interface NotebookRow {
   id: string;
   user_id: string;
   title: string;
-  color: NotebookColor;
+  color: string | null;
   board_theme: BoardTheme | null;
   layout_mode: BoardLayoutMode | null;
   page_count: number | null;
@@ -54,7 +55,7 @@ function mapNotebookRow(
   return normalizeNotebook({
     id: row.id,
     title: row.title || 'Cuaderno sin título',
-    color: row.color || 'salvia',
+    color: resolveBroteaColorId(row.color),
     boardTheme: row.board_theme || 'cozy-light',
     layoutMode: row.layout_mode === 'paged' ? 'paged' : 'free',
     pageCount:
@@ -128,7 +129,7 @@ function buildSeedNotebooks(): Notebook[] {
     {
       id: 'nb_seed_algoritmos',
       title: 'Grafos y Árboles AVL',
-      color: 'miel',
+      color: 'ambar',
       boardTheme: 'cozy-dark',
       layoutMode: 'free',
       pageCount: 1,
@@ -181,6 +182,7 @@ function openNotesDB(): Promise<IDBDatabase> {
 function normalizeNotebook(raw: Notebook): Notebook {
   return {
     ...raw,
+    color: resolveBroteaColorId(raw.color),
     layoutMode: raw.layoutMode === 'paged' ? 'paged' : 'free',
     pageCount:
       typeof raw.pageCount === 'number' && Number.isFinite(raw.pageCount)

@@ -176,9 +176,9 @@ select:focus-visible {
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
   background-color: var(--bg-surface);
   transition: background-color var(--transition);
 }
@@ -189,12 +189,26 @@ select:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 8px 6px;
+  min-width: 0;
+  padding: 7px 2px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
   transition: background-color var(--transition), color var(--transition);
+}
+
+@media (max-width: 380px) {
+  .bottom-nav {
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .bottom-nav-btn {
+    font-size: 10.25px;
+    padding: 6px 1px;
+  }
 }
 
 .bottom-nav-btn:hover {
@@ -1837,23 +1851,23 @@ select:focus-visible {
 }
 
 .cal-mini-bar.is-exam {
-  background-color: var(--status-todo);
+  background-color: #d6735b;
 }
 
 .cal-mini-bar.cat-estudio {
-  background-color: var(--accent-primary);
+  background-color: #6b905c;
 }
 
 .cal-mini-bar.cat-entrega {
-  background-color: var(--status-todo);
+  background-color: #d6735b;
 }
 
 .cal-mini-bar.cat-repaso {
-  background-color: var(--warm-honey);
+  background-color: #dda03c;
 }
 
 .cal-mini-bar.cat-personal {
-  background-color: var(--status-done);
+  background-color: #4e948c;
 }
 
 .calendar-legend-row {
@@ -1968,23 +1982,43 @@ select:focus-visible {
 }
 
 .cat-badge.cat-estudio {
-  background-color: var(--accent-soft);
-  color: var(--accent-primary);
+  background-color: color-mix(in srgb, #6b905c 18%, var(--bg-surface));
+  color: #416035;
 }
 
 .cat-badge.cat-entrega {
-  background-color: var(--status-todo-soft);
-  color: var(--status-todo);
+  background-color: color-mix(in srgb, #d6735b 18%, var(--bg-surface));
+  color: #9e432e;
 }
 
 .cat-badge.cat-repaso {
-  background-color: var(--warm-honey-soft);
-  color: var(--text-primary);
+  background-color: color-mix(in srgb, #dda03c 20%, var(--bg-surface));
+  color: #7c5312;
 }
 
 .cat-badge.cat-personal {
-  background-color: var(--accent-soft);
-  color: var(--accent-primary);
+  background-color: color-mix(in srgb, #4e948c 18%, var(--bg-surface));
+  color: #2b645d;
+}
+
+[data-theme='dark'] .cat-badge.cat-estudio {
+  background-color: color-mix(in srgb, #6b905c 26%, var(--bg-surface));
+  color: #c7dfb9;
+}
+
+[data-theme='dark'] .cat-badge.cat-entrega {
+  background-color: color-mix(in srgb, #d6735b 26%, var(--bg-surface));
+  color: #f0b6a7;
+}
+
+[data-theme='dark'] .cat-badge.cat-repaso {
+  background-color: color-mix(in srgb, #dda03c 26%, var(--bg-surface));
+  color: #f2d297;
+}
+
+[data-theme='dark'] .cat-badge.cat-personal {
+  background-color: color-mix(in srgb, #4e948c 26%, var(--bg-surface));
+  color: #a9dbd5;
 }
 
 .cat-dot {
@@ -1997,19 +2031,19 @@ select:focus-visible {
 
 .cat-dot.is-exam,
 .cat-dot.cat-entrega {
-  background-color: var(--status-todo);
+  background-color: #d6735b;
 }
 
 .cat-dot.cat-estudio {
-  background-color: var(--accent-primary);
+  background-color: #6b905c;
 }
 
 .cat-dot.cat-repaso {
-  background-color: var(--warm-honey);
+  background-color: #dda03c;
 }
 
 .cat-dot.cat-personal {
-  background-color: var(--status-done);
+  background-color: #4e948c;
 }
 
 .agenda-compact-list {
@@ -2980,10 +3014,32 @@ select:focus-visible {
   color: var(--text-primary);
 }
 
+.category-pill-btn.cat-estudio {
+  --cat-hex: #6b905c;
+}
+.category-pill-btn.cat-entrega {
+  --cat-hex: #d6735b;
+}
+.category-pill-btn.cat-repaso {
+  --cat-hex: #dda03c;
+}
+.category-pill-btn.cat-personal {
+  --cat-hex: #4e948c;
+}
+
 .category-pill-btn.is-selected {
-  background-color: var(--accent-soft);
-  color: var(--accent-primary);
+  background-color: color-mix(in srgb, var(--cat-hex, #6b905c) 18%, var(--bg-surface));
+  color: color-mix(in srgb, var(--cat-hex, #6b905c) 72%, var(--text-primary));
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in srgb, var(--cat-hex, #6b905c) 65%, transparent);
   font-weight: 700;
+}
+
+[data-theme='dark'] .category-pill-btn.is-selected {
+  background-color: color-mix(in srgb, var(--cat-hex, #6b905c) 26%, var(--bg-surface));
+  color: color-mix(in srgb, var(--cat-hex, #6b905c) 40%, #f7f2ea);
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in srgb, var(--cat-hex, #6b905c) 75%, transparent);
 }
 
 /* Context Menu (Soft Floating Surface, Zero Border) */
@@ -3094,19 +3150,36 @@ select:focus-visible {
 }
 
 .nb-dot-salvia {
-  background-color: var(--accent-primary);
+  background-color: #6b905c;
 }
 
-.nb-dot-miel {
-  background-color: var(--warm-honey);
+.nb-dot-oliva {
+  background-color: #8e9b4b;
+}
+
+.nb-dot-eucalipto {
+  background-color: #4e948c;
+}
+
+.nb-dot-pizarra {
+  background-color: #5c82a6;
+}
+
+.nb-dot-lavanda {
+  background-color: #8f77a8;
 }
 
 .nb-dot-terracota {
-  background-color: var(--status-todo);
+  background-color: #d6735b;
+}
+
+.nb-dot-ambar,
+.nb-dot-miel {
+  background-color: #dda03c;
 }
 
 .nb-dot-roble {
-  background-color: #8C6D53;
+  background-color: #a67c5b;
 }
 
 .notebook-card-title {
@@ -4451,4 +4524,653 @@ select:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 10px;
+}
+
+/* ==========================================================================
+   Weekly Schedule View ("Horario" — 07:00 to 23:00 Organic Bars)
+   ========================================================================== */
+
+.schedule-desktop-card {
+  display: none;
+}
+
+.schedule-mobile-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .schedule-desktop-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .schedule-mobile-view {
+    display: none;
+  }
+}
+
+.schedule-week-header {
+  display: grid;
+  grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+  align-items: center;
+  padding: 12px 12px 10px 8px;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.schedule-axis-corner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.schedule-day-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.schedule-day-col-head.is-today {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.schedule-day-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.schedule-today-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-primary);
+  color: var(--text-on-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.schedule-day-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface-alt);
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+}
+
+.schedule-week-scroll {
+  overflow-x: auto;
+  padding: 12px 12px 14px 8px;
+}
+
+.schedule-week-body {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  min-width: 660px;
+  padding-top: 8px;
+}
+
+.schedule-time-axis {
+  position: relative;
+  width: 56px;
+  flex-shrink: 0;
+}
+
+.schedule-hour-label {
+  position: absolute;
+  right: 10px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1;
+  user-select: none;
+}
+
+.schedule-columns-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.schedule-day-track {
+  position: relative;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-primary);
+  cursor: pointer;
+  transition: background-color var(--transition);
+}
+
+.schedule-day-track.is-today {
+  background-color: color-mix(in srgb, var(--accent-soft) 42%, var(--bg-primary));
+}
+
+.schedule-day-track.is-mobile {
+  flex: 1;
+  min-width: 0;
+}
+
+.schedule-hour-slot {
+  box-sizing: border-box;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.schedule-hour-slot:first-child {
+  border-top: none;
+}
+
+.schedule-hour-slot:hover {
+  background-color: color-mix(in srgb, var(--bg-surface-alt) 45%, transparent);
+}
+
+/* Live current-time indicator */
+.schedule-now-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background-color: var(--warm-honey);
+  z-index: 6;
+  pointer-events: none;
+}
+
+.schedule-now-dot {
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--warm-honey);
+}
+
+/* Colored Schedule Bars */
+.schedule-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+.schedule-bar-ghost {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  z-index: 2;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--bg-surface-alt) 70%, transparent);
+  border: 1.5px dashed var(--text-secondary);
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.schedule-bar {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  z-index: 4;
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 2px;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 150ms ease, filter 150ms ease, box-shadow 180ms ease;
+}
+
+.schedule-bar:hover:not(.is-selected):not(.is-dragging) {
+  transform: translateY(-1px);
+  filter: brightness(0.97);
+  z-index: 8;
+}
+
+.schedule-bar.is-selected {
+  z-index: 20;
+  cursor: grab;
+  touch-action: none;
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: 0 0 0 2px var(--bar-ring, var(--accent-primary)),
+    0 0 18px var(--bar-glow, rgba(86, 125, 70, 0.35)),
+    0 8px 18px rgba(58, 46, 37, 0.14);
+}
+
+.schedule-bar.is-dragging {
+  z-index: 25;
+  cursor: grabbing;
+  touch-action: none;
+  transition: box-shadow 120ms ease;
+  opacity: 0.96;
+  transform: scale(1.02);
+  box-shadow: 0 0 0 2px var(--bar-ring, var(--accent-primary)),
+    0 0 24px var(--bar-glow, rgba(86, 125, 70, 0.45)),
+    0 12px 24px rgba(58, 46, 37, 0.18);
+}
+
+.schedule-bar.is-colliding,
+.schedule-bar.is-selected.is-colliding,
+.schedule-bar.is-dragging.is-colliding {
+  z-index: 26;
+  box-shadow: 0 0 0 2.5px #d44d3e,
+    0 0 20px rgba(212, 77, 62, 0.48),
+    0 10px 22px rgba(212, 77, 62, 0.25);
+}
+
+.schedule-bar.is-short {
+  padding: 2px 7px;
+  justify-content: center;
+}
+
+.schedule-bar.is-short .schedule-bar-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.schedule-bar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.schedule-bar-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-bar-time {
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.85;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.schedule-bar-sub {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.86;
+  min-width: 0;
+}
+
+.schedule-bar-sub span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 8 Official Brotea Organic Bar Tones (Light Theme) */
+.schedule-bar.sch-salvia {
+  background-color: #dce9d6;
+  color: #263f1e;
+  --bar-ring: #6b905c;
+  --bar-glow: rgba(107, 144, 92, 0.42);
+}
+.schedule-bar.sch-oliva {
+  background-color: #e6e9cc;
+  color: #3a4217;
+  --bar-ring: #8e9b4b;
+  --bar-glow: rgba(142, 155, 75, 0.42);
+}
+.schedule-bar.sch-eucalipto {
+  background-color: #d3e8e5;
+  color: #19423d;
+  --bar-ring: #4e948c;
+  --bar-glow: rgba(78, 148, 140, 0.42);
+}
+.schedule-bar.sch-pizarra {
+  background-color: #d6e3ef;
+  color: #1f3950;
+  --bar-ring: #5c82a6;
+  --bar-glow: rgba(92, 130, 166, 0.42);
+}
+.schedule-bar.sch-lavanda {
+  background-color: #e6ddf0;
+  color: #3d2a54;
+  --bar-ring: #8f77a8;
+  --bar-glow: rgba(143, 119, 168, 0.42);
+}
+.schedule-bar.sch-terracota {
+  background-color: #f3d8d1;
+  color: #57251a;
+  --bar-ring: #d6735b;
+  --bar-glow: rgba(214, 115, 91, 0.44);
+}
+.schedule-bar.sch-ambar {
+  background-color: #f6e4c1;
+  color: #52360d;
+  --bar-ring: #dda03c;
+  --bar-glow: rgba(221, 160, 60, 0.45);
+}
+.schedule-bar.sch-roble {
+  background-color: #eadcd0;
+  color: #48301e;
+  --bar-ring: #a67c5b;
+  --bar-glow: rgba(166, 124, 91, 0.42);
+}
+
+/* 8 Official Brotea Organic Bar Tones (Dark Theme) */
+[data-theme='dark'] .schedule-bar.sch-salvia {
+  background-color: #2f4229;
+  color: #dbedd4;
+  --bar-ring: #6b905c;
+  --bar-glow: rgba(107, 144, 92, 0.52);
+}
+[data-theme='dark'] .schedule-bar.sch-oliva {
+  background-color: #3b4024;
+  color: #e8eccb;
+  --bar-ring: #8e9b4b;
+  --bar-glow: rgba(142, 155, 75, 0.52);
+}
+[data-theme='dark'] .schedule-bar.sch-eucalipto {
+  background-color: #223f3c;
+  color: #cceae6;
+  --bar-ring: #4e948c;
+  --bar-glow: rgba(78, 148, 140, 0.52);
+}
+[data-theme='dark'] .schedule-bar.sch-pizarra {
+  background-color: #273847;
+  color: #d5e5f2;
+  --bar-ring: #5c82a6;
+  --bar-glow: rgba(92, 130, 166, 0.52);
+}
+[data-theme='dark'] .schedule-bar.sch-lavanda {
+  background-color: #372d44;
+  color: #e6dcf2;
+  --bar-ring: #8f77a8;
+  --bar-glow: rgba(143, 119, 168, 0.52);
+}
+[data-theme='dark'] .schedule-bar.sch-terracota {
+  background-color: #4a2b23;
+  color: #f5dad2;
+  --bar-ring: #d6735b;
+  --bar-glow: rgba(214, 115, 91, 0.52);
+}
+[data-theme='dark'] .schedule-bar.sch-ambar {
+  background-color: #48371e;
+  color: #f6e1bc;
+  --bar-ring: #dda03c;
+  --bar-glow: rgba(221, 160, 60, 0.52);
+}
+[data-theme='dark'] .schedule-bar.sch-roble {
+  background-color: #403227;
+  color: #ecdcd0;
+  --bar-ring: #a67c5b;
+  --bar-glow: rgba(166, 124, 91, 0.52);
+}
+
+/* ==========================================================================
+   Unified Reusable <ColorPicker /> (8 Official Brotea Palette Colors)
+   ========================================================================== */
+
+.color-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .color-picker-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.color-picker-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: background-color var(--transition), color var(--transition),
+    box-shadow var(--transition), transform 140ms ease;
+}
+
+.color-picker-pill:hover {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.color-picker-pill.is-selected {
+  background-color: color-mix(in srgb, var(--cp-hex) 18%, var(--bg-surface));
+  color: color-mix(in srgb, var(--cp-hex) 72%, var(--text-primary));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cp-hex) 65%, transparent);
+}
+
+[data-theme='dark'] .color-picker-pill.is-selected {
+  background-color: color-mix(in srgb, var(--cp-hex) 26%, var(--bg-surface));
+  color: color-mix(in srgb, var(--cp-hex) 40%, #f7f2ea);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cp-hex) 75%, transparent);
+}
+
+.color-picker-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.color-picker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Mobile Day Pills & Single-Day Timeline */
+.schedule-mobile-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.schedule-mobile-day-pill {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.schedule-mobile-day-pill.is-today:not(.is-active) {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.schedule-mobile-day-pill.is-active {
+  background-color: var(--accent-primary);
+  color: var(--text-on-accent);
+}
+
+.schedule-mobile-day-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: currentColor;
+  opacity: 0.72;
+}
+
+.schedule-mobile-card {
+  padding: 14px 12px 16px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.schedule-mobile-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.schedule-mobile-body {
+  display: flex;
+  align-items: flex-start;
+  padding-top: 8px;
+}
+
+.schedule-mobile-body .schedule-bar,
+.schedule-mobile-body .schedule-bar-ghost {
+  left: 6px;
+  right: 6px;
+}
+
+.schedule-mobile-body .schedule-bar {
+  padding: 7px 10px;
+}
+
+.schedule-mobile-body .schedule-bar-head {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.schedule-mobile-body .schedule-bar-title {
+  font-size: 13.5px;
+}
+
+.schedule-mobile-body .schedule-bar-time {
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+/* Schedule Modal Controls */
+.schedule-subject-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.schedule-subject-chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.schedule-subject-chip:hover {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.schedule-subject-chip.is-selected {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.schedule-day-selector {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.schedule-day-choice {
+  padding: 8px 2px;
+  border-radius: 10px;
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.schedule-day-choice:hover {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.schedule-day-choice.is-selected {
+  background-color: var(--accent-primary);
+  color: var(--text-on-accent);
+}
+
+.schedule-time-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.schedule-overlap-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--warm-honey-soft);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.schedule-overlap-warning.is-error {
+  background-color: var(--status-todo-soft);
+  color: var(--status-todo);
+}
+
+.schedule-modal-footer {
+  justify-content: space-between;
+}
+
+.schedule-modal-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }

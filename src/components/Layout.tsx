@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  Clock,
   Home,
   LogIn,
   LogOut,
@@ -32,6 +33,7 @@ const PATTERN_STORAGE_KEY = 'sprint_examen_bg_pattern';
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
   { id: 'dashboard', label: 'Principal', icon: Home },
   { id: 'calendar', label: 'Calendario', icon: CalendarDays },
+  { id: 'schedule', label: 'Horario', icon: Clock },
   { id: 'stats', label: 'Estadísticas', icon: BarChart3 },
   { id: 'notes', label: 'Notas', icon: NotebookPen },
 ];

@@ -12,6 +12,7 @@ import {
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
 import { NotebookModal } from '../components/NotebookModal';
+import { resolveBroteaColor } from '../constants/palette';
 import type { CreateNotebookInput, Notebook, NotebookColor } from '../types/notes';
 
 interface NotesPageProps {
@@ -209,6 +210,7 @@ export function NotesPage({
         <div className="notebooks-grid">
           {notebooks.map((nb) => {
             const count = nb.elements.length;
+            const colorToken = resolveBroteaColor(nb.color);
             return (
               <article
                 key={nb.id}
@@ -223,7 +225,8 @@ export function NotesPage({
                 <div className="notebook-card-top">
                   <div className="notebook-title-row">
                     <span
-                      className={`nb-color-dot nb-dot-${nb.color}`}
+                      className={`nb-color-dot nb-dot-${colorToken.id}`}
+                      style={{ backgroundColor: colorToken.hex }}
                       aria-hidden="true"
                     />
                     <h2 className="notebook-card-title">{nb.title}</h2>

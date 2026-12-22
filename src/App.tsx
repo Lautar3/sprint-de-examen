@@ -8,10 +8,12 @@ import { useAuth } from './context/AuthContext';
 import { useCalendarEvents } from './hooks/useCalendarEvents';
 import { useExamData } from './hooks/useExamData';
 import { useNotebooks } from './hooks/useNotebooks';
+import { useSchedule } from './hooks/useSchedule';
 import { useTheme } from './hooks/useTheme';
 import { CalendarPage } from './pages/CalendarPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { NotesPage } from './pages/NotesPage';
+import { SchedulePage } from './pages/SchedulePage';
 import { SprintSessionPage } from './pages/SprintSessionPage';
 import { StatsPage } from './pages/StatsPage';
 import { SubjectDetailPage } from './pages/SubjectDetailPage';
@@ -20,6 +22,7 @@ import type { NavTab, Subject } from './types/exam';
 type ActiveRoute =
   | { view: 'dashboard' }
   | { view: 'calendar'; focusDate?: string }
+  | { view: 'schedule' }
   | { view: 'stats' }
   | { view: 'notes' }
   | { view: 'whiteboard'; notebookId: string }
@@ -72,6 +75,14 @@ export function App() {
     deleteNotebook,
   } = useNotebooks({ userId: activeUserId, enabled: isWorkspaceEnabled });
 
+  const {
+    blocks: scheduleBlocks,
+    isLoading: isScheduleLoading,
+    createBlock: createScheduleBlock,
+    updateBlock: updateScheduleBlock,
+    deleteBlock: deleteScheduleBlock,
+  } = useSchedule({ userId: activeUserId, enabled: isWorkspaceEnabled });
+
   const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
   const [modalState, setModalState] = useState<SubjectModalState>({ open: false });
 
@@ -103,6 +114,8 @@ export function App() {
   const activeTab: NavTab =
     route.view === 'calendar'
       ? 'calendar'
+      : route.view === 'schedule'
+      ? 'schedule'
       : route.view === 'stats'
       ? 'stats'
       : route.view === 'notes' || route.view === 'whiteboard'
@@ -174,6 +187,21 @@ export function App() {
           }}
           onDeleteNotebook={async (id) => {
             await deleteNotebook(id);
+          }}
+        />
+      ) : route.view === 'schedule' ? (
+        <SchedulePage
+          blocks={scheduleBlocks}
+          subjects={subjects}
+          isLoading={isScheduleLoading}
+          onCreateBlock={async (input) => {
+            await createScheduleBlock(input);
+          }}
+          onUpdateBlock={async (blockId, input) => {
+            await updateScheduleBlock(blockId, input);
+          }}
+          onDeleteBlock={async (blockId) => {
+            await deleteScheduleBlock(blockId);
           }}
         />
       ) : route.view === 'calendar' ? (

@@ -35,7 +35,7 @@ export interface SprintLog {
 
 export type ThemeMode = 'light' | 'dark';
 
-export type NavTab = 'dashboard' | 'calendar' | 'stats' | 'notes';
+export type NavTab = 'dashboard' | 'calendar' | 'schedule' | 'stats' | 'notes';
 
 export interface CreateSubjectInput {
   name: string;
