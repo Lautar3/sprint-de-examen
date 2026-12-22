@@ -27,6 +27,25 @@ export function getPageBounds(pageIndex: number): BoundingBox {
   };
 }
 
+export function rotatePointAround(
+  px: number,
+  py: number,
+  cx: number,
+  cy: number,
+  angleDeg: number
+): Point {
+  if (!angleDeg) return { x: px, y: py };
+  const rad = (angleDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = px - cx;
+  const dy = py - cy;
+  return {
+    x: cx + dx * cos - dy * sin,
+    y: cy + dx * sin + dy * cos,
+  };
+}
+
 export function pointInBounds(
   px: number,
   py: number,
@@ -341,12 +360,28 @@ export function hitTestElements(
       continue;
     }
 
-    if (el.type === 'sticky' || el.type === 'image') {
+    if (el.type === 'sticky') {
       if (
         wx >= el.x &&
         wx <= el.x + el.width &&
         wy >= el.y &&
         wy <= el.y + el.height
+      ) {
+        return el;
+      }
+      continue;
+    }
+
+    if (el.type === 'image') {
+      const rot = el.rotation ?? 0;
+      const cx = el.x + el.width / 2;
+      const cy = el.y + el.height / 2;
+      const local = rot ? rotatePointAround(wx, wy, cx, cy, -rot) : { x: wx, y: wy };
+      if (
+        local.x >= el.x &&
+        local.x <= el.x + el.width &&
+        local.y >= el.y &&
+        local.y <= el.y + el.height
       ) {
         return el;
       }

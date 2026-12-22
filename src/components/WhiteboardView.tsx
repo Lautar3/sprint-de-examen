@@ -25,6 +25,7 @@ import {
   Pencil,
   Plus,
   Redo2,
+  RotateCw,
   Shapes,
   Slash,
   Spline,
@@ -64,6 +65,7 @@ import {
   pointInBounds,
   pointsToSmoothSvgPath,
   resizeElementCorner,
+  rotatePointAround,
   translateElement,
   type BoundingBox,
   type ResizeCorner,
@@ -168,9 +170,30 @@ const STICKY_TONES: {
   { id: 'terracota', label: 'Terracota suave', bg: '#F2DCD4', text: '#4A2820' },
 ];
 
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 3;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 3.5;
 const DRAG_THRESHOLD_PX = 4;
+const ROTATE_HANDLE_OFFSET_PX = 28;
+
+function normalizeAngleDeg(deg: number): number {
+  const mod = ((deg % 360) + 360) % 360;
+  return mod === 360 ? 0 : mod;
+}
+
+function snapRotationDeg(rawDeg: number): number {
+  const norm = normalizeAngleDeg(rawDeg);
+  const cardinals = [0, 90, 180, 270, 360];
+  for (const c of cardinals) {
+    if (Math.abs(norm - c) <= 5) {
+      return c % 360;
+    }
+  }
+  const nearest15 = Math.round(norm / 15) * 15;
+  if (Math.abs(norm - nearest15) <= 2.5) {
+    return nearest15 % 360;
+  }
+  return Math.round(norm) % 360;
+}
 
 function buildDualContrastCrosshairCursor(isDarkBoard: boolean): string {
   const outer = isDarkBoard ? '#121316' : '#FBF8F1';
@@ -194,7 +217,7 @@ type ActiveInteraction =
       origPanX: number;
       origPanY: number;
     }
-  | { kind: 'draw-stroke'; strokeId: string }
+  | { kind: 'draw-stroke'; strokeId: string; snapshotBefore: BoardElement[] }
   | { kind: 'erase'; snapshotBefore: BoardElement[]; didErase: boolean }
   | {
       kind: 'draw-shape';
@@ -202,6 +225,8 @@ type ActiveInteraction =
       startX: number;
       startY: number;
       shapeKind: ShapeKind;
+      snapshotBefore: BoardElement[];
+      prevSelectedIds: string[];
     }
   | {
       kind: 'move-group';
@@ -228,13 +253,27 @@ type ActiveInteraction =
       elementId: string;
       initialEl: BoardElement;
       corner: ResizeCorner;
+      snapshotBefore: BoardElement[];
+    }
+  | {
+      kind: 'rotate-image';
+      elementId: string;
+      cx: number;
+      cy: number;
+      startAngleDeg: number;
+      initialRotation: number;
+      snapshotBefore: BoardElement[];
+      moved: boolean;
     }
   | {
       kind: 'drag-line-handle';
       elementId: string;
       initialEl: ShapeElement;
       handle: 'p1' | 'mid' | 'p2';
-    };
+      snapshotBefore: BoardElement[];
+    }
+  | { kind: 'pinch' }
+  | { kind: 'pinch-cooldown' };
 
 export function WhiteboardView({
   notebook,
@@ -253,7 +292,9 @@ export function WhiteboardView({
   );
   const [panX, setPanX] = useState<number>(notebook.panX || 0);
   const [panY, setPanY] = useState<number>(notebook.panY || 0);
-  const [zoom, setZoom] = useState<number>(notebook.zoom || 1);
+  const [zoom, setZoom] = useState<number>(() =>
+    Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, notebook.zoom || 1))
+  );
   const [elements, setElements] = useState<BoardElement[]>(notebook.elements);
 
   // History stacks for Undo / Redo
@@ -284,6 +325,7 @@ export function WhiteboardView({
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
+  const [rotatingAngle, setRotatingAngle] = useState<number | null>(null);
 
   // Auto-save indicator
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
@@ -291,6 +333,13 @@ export function WhiteboardView({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const interactionRef = useRef<ActiveInteraction | null>(null);
+  const activePointersRef = useRef<Map<number, Point>>(new Map());
+  const pinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    worldMidX: number;
+    worldMidY: number;
+  } | null>(null);
   const elementsRef = useRef<BoardElement[]>(elements);
   elementsRef.current = elements;
 
@@ -318,7 +367,7 @@ export function WhiteboardView({
       if (rect.width > 0) {
         const fitZoom = Math.min(
           1,
-          Math.max(0.35, (rect.width - 32) / A4_PAGE_WIDTH)
+          Math.max(MIN_ZOOM, (rect.width - 32) / A4_PAGE_WIDTH)
         );
         const centeredX = Math.round((rect.width - A4_PAGE_WIDTH * fitZoom) / 2);
         setZoom(Number(fitZoom.toFixed(2)));
@@ -464,6 +513,69 @@ export function WhiteboardView({
     }
     setSelectedIds([]);
   }, [editingStickyId, pushHistory]);
+
+  const rotateSelectedImageBy = useCallback(
+    (deltaDeg: number) => {
+      const ids = selectedIdsRef.current;
+      if (ids.length !== 1) return;
+      const targetId = ids[0];
+      const target = elementsRef.current.find((el) => el.id === targetId);
+      if (!target || target.type !== 'image' || target.locked) return;
+      const nextRot = normalizeAngleDeg(Math.round(target.rotation ?? 0) + deltaDeg);
+      pushHistory(elementsRef.current);
+      setElements((prev) =>
+        prev.map((el) =>
+          el.id === targetId && el.type === 'image' && !el.locked
+            ? { ...el, rotation: nextRot }
+            : el
+        )
+      );
+    },
+    [pushHistory]
+  );
+
+  const resetSelectedImageRotation = useCallback(() => {
+    const ids = selectedIdsRef.current;
+    if (ids.length !== 1) return;
+    const targetId = ids[0];
+    const target = elementsRef.current.find((el) => el.id === targetId);
+    if (!target || target.type !== 'image' || target.locked) return;
+    if ((target.rotation ?? 0) === 0) return;
+    pushHistory(elementsRef.current);
+    setElements((prev) =>
+      prev.map((el) =>
+        el.id === targetId && el.type === 'image' && !el.locked
+          ? { ...el, rotation: 0 }
+          : el
+      )
+    );
+  }, [pushHistory]);
+
+  // Prevent browser Safari/iOS page-level pinch gestures inside the stage & clear stale pointers on blur
+  useEffect(() => {
+    const stage = stageRef.current;
+    const preventGesture = (ev: Event) => {
+      ev.preventDefault();
+    };
+    const clearPointers = () => {
+      activePointersRef.current.clear();
+      pinchRef.current = null;
+      if (
+        interactionRef.current?.kind === 'pinch' ||
+        interactionRef.current?.kind === 'pinch-cooldown'
+      ) {
+        interactionRef.current = null;
+      }
+    };
+    stage?.addEventListener('gesturestart', preventGesture, { passive: false });
+    stage?.addEventListener('gesturechange', preventGesture, { passive: false });
+    window.addEventListener('blur', clearPointers);
+    return () => {
+      stage?.removeEventListener('gesturestart', preventGesture);
+      stage?.removeEventListener('gesturechange', preventGesture);
+      window.removeEventListener('blur', clearPointers);
+    };
+  }, []);
 
   const screenToWorld = useCallback(
     (clientX: number, clientY: number): Point => {
@@ -727,6 +839,80 @@ export function WhiteboardView({
     }
   };
 
+  // Pointer capture helpers (safe on touch/multi-pointer)
+  const capturePointerSafely = (stage: HTMLDivElement | null, pointerId: number) => {
+    if (!stage) return;
+    try {
+      if (!stage.hasPointerCapture(pointerId)) {
+        stage.setPointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore synthetic or already-ended pointers
+    }
+  };
+
+  const releasePointerSafely = (stage: HTMLDivElement | null, pointerId: number) => {
+    if (!stage) return;
+    try {
+      if (stage.hasPointerCapture(pointerId)) {
+        stage.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore already-released pointers
+    }
+  };
+
+  const cancelActiveSingleFingerInteraction = () => {
+    const active = interactionRef.current;
+    if (!active || active.kind === 'pinch' || active.kind === 'pinch-cooldown') {
+      return;
+    }
+
+    if (
+      active.kind === 'draw-stroke' ||
+      active.kind === 'draw-shape' ||
+      active.kind === 'resize-corner' ||
+      active.kind === 'drag-line-handle'
+    ) {
+      setElements(active.snapshotBefore);
+      setPast((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
+      if (active.kind === 'draw-shape') {
+        setSelectedIds(active.prevSelectedIds);
+      }
+    } else if (
+      active.kind === 'erase' ||
+      active.kind === 'move-group' ||
+      active.kind === 'rotate-image'
+    ) {
+      setElements(active.snapshotBefore);
+    } else if (active.kind === 'marquee') {
+      setMarqueeBox(null);
+      setSelectedIds(active.baseSelection);
+    }
+
+    setRotatingAngle(null);
+    setEraserCursor(null);
+    interactionRef.current = null;
+  };
+
+  const startPinchFromActivePointers = (stage: HTMLDivElement) => {
+    const pts = Array.from(activePointersRef.current.values());
+    if (pts.length < 2) return;
+    const [p1, p2] = pts;
+    const rect = stage.getBoundingClientRect();
+    const midX = (p1.x + p2.x) / 2 - rect.left;
+    const midY = (p1.y + p2.y) / 2 - rect.top;
+    const startDist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const { panX: curPanX, panY: curPanY, zoom: curZoom } = latestPayloadRef.current;
+    pinchRef.current = {
+      startDist,
+      startZoom: curZoom,
+      worldMidX: (midX - curPanX) / curZoom,
+      worldMidY: (midY - curPanY) / curZoom,
+    };
+    interactionRef.current = { kind: 'pinch' };
+  };
+
   // Pointer Events on Stage
   const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (openPopover) {
@@ -744,10 +930,31 @@ export function WhiteboardView({
     const stage = stageRef.current;
     if (!stage) return;
 
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) {
+      return;
+    }
+
+    // Track active pointers for 2-finger pinch-to-zoom & pan
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size >= 2) {
+      e.preventDefault();
+      cancelActiveSingleFingerInteraction();
+      for (const pid of activePointersRef.current.keys()) {
+        capturePointerSafely(stage, pid);
+      }
+      startPinchFromActivePointers(stage);
+      return;
+    }
+
+    if (interactionRef.current?.kind === 'pinch-cooldown') {
+      return;
+    }
+
     // Pan with middle click, Space + drag, or Hand tool
     if (e.button === 1 || spacePressed || tool === 'hand') {
       e.preventDefault();
-      stage.setPointerCapture(e.pointerId);
+      capturePointerSafely(stage, e.pointerId);
       interactionRef.current = {
         kind: 'pan',
         startClientX: e.clientX,
@@ -786,7 +993,7 @@ export function WhiteboardView({
     // Tool: Pen / Marker / Highlighter
     if (tool === 'pen') {
       e.preventDefault();
-      stage.setPointerCapture(e.pointerId);
+      capturePointerSafely(stage, e.pointerId);
       const preset = BRUSH_PRESETS[brushKind];
       const strokeSize = preset.sizes[brushSizeIdx] ?? preset.sizes[1];
       const newStroke: StrokeElement = {
@@ -798,12 +1005,14 @@ export function WhiteboardView({
         opacity: preset.opacity,
         points: [worldPt],
       };
-      pushHistory(elementsRef.current);
+      const snapshotBefore = elementsRef.current;
+      pushHistory(snapshotBefore);
       setElements((prev) => [...prev, newStroke]);
       setSelectedIds([]);
       interactionRef.current = {
         kind: 'draw-stroke',
         strokeId: newStroke.id,
+        snapshotBefore,
       };
       return;
     }
@@ -811,7 +1020,7 @@ export function WhiteboardView({
     // Tool: Vector Eraser (strokes + lines + curves + circles + ovals)
     if (tool === 'eraser') {
       e.preventDefault();
-      stage.setPointerCapture(e.pointerId);
+      capturePointerSafely(stage, e.pointerId);
       setEraserCursor(worldPt);
       const snapshot = elementsRef.current;
       let hitAny = false;
@@ -839,7 +1048,7 @@ export function WhiteboardView({
     // Tool: Basic Shapes
     if (tool === 'shape') {
       e.preventDefault();
-      stage.setPointerCapture(e.pointerId);
+      capturePointerSafely(stage, e.pointerId);
       const newShape: ShapeElement = {
         id: genElementId('shp'),
         type: 'shape',
@@ -857,7 +1066,9 @@ export function WhiteboardView({
         width: 2,
         height: 2,
       };
-      pushHistory(elementsRef.current);
+      const snapshotBefore = elementsRef.current;
+      const prevSelectedIds = selectedIdsRef.current;
+      pushHistory(snapshotBefore);
       setElements((prev) => [...prev, newShape]);
       setSelectedIds([newShape.id]);
       interactionRef.current = {
@@ -866,19 +1077,21 @@ export function WhiteboardView({
         startX: worldPt.x,
         startY: worldPt.y,
         shapeKind,
+        snapshotBefore,
+        prevSelectedIds,
       };
       return;
     }
 
-    // Tool: Select / Multi-Select / Group Move / Resize / Marquee
+    // Tool: Select / Multi-Select / Group Move / Resize / Rotate / Marquee
     if (tool === 'select') {
       const currentIds = selectedIdsRef.current;
 
-      // 1. Single-element resize & curve handles when exactly 1 item is selected
+      // 1. Single-element rotate, resize & curve handles when exactly 1 item is selected
       if (currentIds.length === 1) {
         const single = elementsRef.current.find((el) => el.id === currentIds[0]);
         if (single) {
-          const handleRadius = 11 / zoom;
+          const handleRadius = (e.pointerType === 'touch' ? 18 : 11) / zoom;
 
           if (
             single.type === 'shape' &&
@@ -892,13 +1105,15 @@ export function WhiteboardView({
               Math.hypot(worldPt.x - mx, worldPt.y - my) <= handleRadius
             ) {
               e.preventDefault();
-              stage.setPointerCapture(e.pointerId);
-              pushHistory(elementsRef.current);
+              capturePointerSafely(stage, e.pointerId);
+              const snapshotBefore = elementsRef.current;
+              pushHistory(snapshotBefore);
               interactionRef.current = {
                 kind: 'drag-line-handle',
                 elementId: single.id,
                 initialEl: single,
                 handle: 'mid',
+                snapshotBefore,
               };
               return;
             }
@@ -907,13 +1122,15 @@ export function WhiteboardView({
               handleRadius
             ) {
               e.preventDefault();
-              stage.setPointerCapture(e.pointerId);
-              pushHistory(elementsRef.current);
+              capturePointerSafely(stage, e.pointerId);
+              const snapshotBefore = elementsRef.current;
+              pushHistory(snapshotBefore);
               interactionRef.current = {
                 kind: 'drag-line-handle',
                 elementId: single.id,
                 initialEl: single,
                 handle: 'p1',
+                snapshotBefore,
               };
               return;
             }
@@ -922,34 +1139,86 @@ export function WhiteboardView({
               handleRadius
             ) {
               e.preventDefault();
-              stage.setPointerCapture(e.pointerId);
-              pushHistory(elementsRef.current);
+              capturePointerSafely(stage, e.pointerId);
+              const snapshotBefore = elementsRef.current;
+              pushHistory(snapshotBefore);
               interactionRef.current = {
                 kind: 'drag-line-handle',
                 elementId: single.id,
                 initialEl: single,
                 handle: 'p2',
+                snapshotBefore,
               };
               return;
             }
           } else {
             const b = getElementBounds(single);
-            const corners: { id: ResizeCorner; x: number; y: number }[] = [
+            const rot =
+              single.type === 'image' && !single.locked
+                ? single.rotation ?? 0
+                : 0;
+            const cx = b.x + b.width / 2;
+            const cy = b.y + b.height / 2;
+
+            // Free rotation handle above top edge for selected user image
+            if (single.type === 'image' && !single.locked) {
+              const rotHandleWorld = rotatePointAround(
+                cx,
+                b.y - ROTATE_HANDLE_OFFSET_PX / zoom,
+                cx,
+                cy,
+                rot
+              );
+              const rotHitRadius = (e.pointerType === 'touch' ? 22 : 14) / zoom;
+              if (
+                Math.hypot(
+                  worldPt.x - rotHandleWorld.x,
+                  worldPt.y - rotHandleWorld.y
+                ) <= rotHitRadius
+              ) {
+                e.preventDefault();
+                capturePointerSafely(stage, e.pointerId);
+                const startAngleDeg =
+                  (Math.atan2(worldPt.y - cy, worldPt.x - cx) * 180) / Math.PI;
+                setRotatingAngle(Math.round(normalizeAngleDeg(rot)));
+                interactionRef.current = {
+                  kind: 'rotate-image',
+                  elementId: single.id,
+                  cx,
+                  cy,
+                  startAngleDeg,
+                  initialRotation: rot,
+                  snapshotBefore: elementsRef.current,
+                  moved: false,
+                };
+                return;
+              }
+            }
+
+            const rawCorners: { id: ResizeCorner; x: number; y: number }[] = [
               { id: 'nw', x: b.x, y: b.y },
               { id: 'ne', x: b.x + b.width, y: b.y },
               { id: 'sw', x: b.x, y: b.y + b.height },
               { id: 'se', x: b.x + b.width, y: b.y + b.height },
             ];
-            for (const c of corners) {
-              if (Math.hypot(worldPt.x - c.x, worldPt.y - c.y) <= handleRadius) {
+            for (const c of rawCorners) {
+              const handlePt = rot
+                ? rotatePointAround(c.x, c.y, cx, cy, rot)
+                : { x: c.x, y: c.y };
+              if (
+                Math.hypot(worldPt.x - handlePt.x, worldPt.y - handlePt.y) <=
+                handleRadius
+              ) {
                 e.preventDefault();
-                stage.setPointerCapture(e.pointerId);
-                pushHistory(elementsRef.current);
+                capturePointerSafely(stage, e.pointerId);
+                const snapshotBefore = elementsRef.current;
+                pushHistory(snapshotBefore);
                 interactionRef.current = {
                   kind: 'resize-corner',
                   elementId: single.id,
                   initialEl: single,
                   corner: c.id,
+                  snapshotBefore,
                 };
                 return;
               }
@@ -1056,7 +1325,7 @@ export function WhiteboardView({
       } else {
         // Clicked outside elements & group box -> start Marquee box
         e.preventDefault();
-        stage.setPointerCapture(e.pointerId);
+        capturePointerSafely(stage, e.pointerId);
         const baseSelection = e.shiftKey ? currentIds : [];
         if (!e.shiftKey) {
           setSelectedIds([]);
@@ -1074,6 +1343,44 @@ export function WhiteboardView({
   };
 
   const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+      });
+    }
+
+    const active = interactionRef.current;
+
+    if (active?.kind === 'pinch') {
+      if (activePointersRef.current.size < 2 || !pinchRef.current) return;
+      const stage = stageRef.current;
+      if (!stage) return;
+      const pts = Array.from(activePointersRef.current.values());
+      const [p1, p2] = pts;
+      const rect = stage.getBoundingClientRect();
+      const currMidX = (p1.x + p2.x) / 2 - rect.left;
+      const currMidY = (p1.y + p2.y) / 2 - rect.top;
+      const currDist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const nextZoom = Math.min(
+        MAX_ZOOM,
+        Math.max(
+          MIN_ZOOM,
+          pinchRef.current.startZoom * (currDist / pinchRef.current.startDist)
+        )
+      );
+      const nextPanX = currMidX - pinchRef.current.worldMidX * nextZoom;
+      const nextPanY = currMidY - pinchRef.current.worldMidY * nextZoom;
+      setZoom(nextZoom);
+      setPanX(nextPanX);
+      setPanY(nextPanY);
+      return;
+    }
+
+    if (active?.kind === 'pinch-cooldown') {
+      return;
+    }
+
     const worldPt = screenToWorld(e.clientX, e.clientY);
 
     if (tool === 'eraser') {
@@ -1082,7 +1389,6 @@ export function WhiteboardView({
       setEraserCursor(null);
     }
 
-    const active = interactionRef.current;
     if (!active) return;
 
     if (active.kind === 'pan') {
@@ -1199,7 +1505,7 @@ export function WhiteboardView({
           return;
         }
         active.moved = true;
-        stageRef.current?.setPointerCapture(active.pointerId);
+        capturePointerSafely(stageRef.current, active.pointerId);
       }
 
       const dx = worldPt.x - active.startWX;
@@ -1213,18 +1519,71 @@ export function WhiteboardView({
       return;
     }
 
-    if (active.kind === 'resize-corner') {
+    if (active.kind === 'rotate-image') {
+      const currAngleDeg =
+        (Math.atan2(worldPt.y - active.cy, worldPt.x - active.cx) * 180) /
+        Math.PI;
+      const snapped = snapRotationDeg(
+        active.initialRotation + (currAngleDeg - active.startAngleDeg)
+      );
+      active.moved = true;
+      setRotatingAngle(snapped);
       setElements((prev) =>
         prev.map((el) =>
-          el.id === active.elementId
-            ? resizeElementCorner(
-                active.initialEl,
-                active.corner,
-                worldPt.x,
-                worldPt.y
-              )
+          el.id === active.elementId && el.type === 'image' && !el.locked
+            ? { ...el, rotation: snapped }
             : el
         )
+      );
+      return;
+    }
+
+    if (active.kind === 'resize-corner') {
+      setElements((prev) =>
+        prev.map((el) => {
+          if (el.id !== active.elementId) return el;
+          if (
+            active.initialEl.type === 'image' &&
+            !active.initialEl.locked &&
+            active.initialEl.rotation
+          ) {
+            const init = active.initialEl;
+            const rot = init.rotation ?? 0;
+            const c0x = init.x + init.width / 2;
+            const c0y = init.y + init.height / 2;
+            const localPt = rotatePointAround(
+              worldPt.x,
+              worldPt.y,
+              c0x,
+              c0y,
+              -rot
+            );
+            const resized = resizeElementCorner(
+              init,
+              active.corner,
+              localPt.x,
+              localPt.y
+            ) as ImageElement;
+            const dlx = resized.x + resized.width / 2 - c0x;
+            const dly = resized.y + resized.height / 2 - c0y;
+            const rad = (rot * Math.PI) / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            const nextWorldCx = c0x + dlx * cos - dly * sin;
+            const nextWorldCy = c0y + dlx * sin + dly * cos;
+            return {
+              ...resized,
+              x: nextWorldCx - resized.width / 2,
+              y: nextWorldCy - resized.height / 2,
+            };
+          }
+          return resizeElementCorner(
+            active.initialEl,
+            active.corner,
+            worldPt.x,
+            worldPt.y
+          );
+        })
       );
       return;
     }
@@ -1274,15 +1633,41 @@ export function WhiteboardView({
   };
 
   const handleStagePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    releasePointerSafely(stageRef.current, e.pointerId);
+
     const active = interactionRef.current;
     if (!active) return;
 
-    if (stageRef.current?.hasPointerCapture(e.pointerId)) {
-      stageRef.current.releasePointerCapture(e.pointerId);
+    if (active.kind === 'pinch') {
+      if (activePointersRef.current.size >= 2 && stageRef.current) {
+        startPinchFromActivePointers(stageRef.current);
+      } else if (activePointersRef.current.size === 1) {
+        pinchRef.current = null;
+        interactionRef.current = { kind: 'pinch-cooldown' };
+      } else {
+        pinchRef.current = null;
+        interactionRef.current = null;
+      }
+      return;
+    }
+
+    if (active.kind === 'pinch-cooldown') {
+      if (activePointersRef.current.size === 0) {
+        interactionRef.current = null;
+      }
+      return;
     }
 
     if (active.kind === 'erase' && active.didErase) {
       pushHistory(active.snapshotBefore);
+    }
+
+    if (active.kind === 'rotate-image') {
+      setRotatingAngle(null);
+      if (active.moved) {
+        pushHistory(active.snapshotBefore);
+      }
     }
 
     if (active.kind === 'marquee') {
@@ -1315,7 +1700,8 @@ export function WhiteboardView({
     if (
       active.kind !== 'marquee' &&
       !(isCloudSync && active.kind === 'pan') &&
-      !(active.kind === 'move-group' && !active.moved)
+      !(active.kind === 'move-group' && !active.moved) &&
+      !(active.kind === 'rotate-image' && !active.moved)
     ) {
       scheduleAutoSave();
     }
@@ -2066,6 +2452,7 @@ export function WhiteboardView({
           {/* HTML Layer: User Images & Post-its (above PDF pages) */}
           {elements.map((el) => {
             if (el.type === 'image' && !el.locked) {
+              const rot = el.rotation ?? 0;
               return (
                 <div
                   key={el.id}
@@ -2075,6 +2462,7 @@ export function WhiteboardView({
                     top: el.y,
                     width: el.width,
                     height: el.height,
+                    transform: rot ? `rotate(${rot}deg)` : undefined,
                   }}
                 >
                   <img src={el.dataUrl} alt="Imagen en pizarra" draggable={false} />
@@ -2282,9 +2670,18 @@ export function WhiteboardView({
                 { x: b.x, y: b.y + b.height },
                 { x: b.x + b.width, y: b.y + b.height },
               ];
+              const isRotatableImage =
+                singleSelected.type === 'image' && !singleSelected.locked;
+              const rot = isRotatableImage ? singleSelected.rotation ?? 0 : 0;
+              const cx = b.x + b.width / 2;
+              const cy = b.y + b.height / 2;
+              const rotHandleY = b.y - ROTATE_HANDLE_OFFSET_PX * inv;
 
               return (
-                <g className="wb-selection-group">
+                <g
+                  className="wb-selection-group"
+                  transform={rot ? `rotate(${rot} ${cx} ${cy})` : undefined}
+                >
                   <rect
                     x={b.x}
                     y={b.y}
@@ -2296,6 +2693,32 @@ export function WhiteboardView({
                     strokeWidth={1.6 * inv}
                     strokeDasharray={`${5 * inv} ${4 * inv}`}
                   />
+                  {isRotatableImage && (
+                    <>
+                      <line
+                        x1={cx}
+                        y1={b.y}
+                        x2={cx}
+                        y2={rotHandleY + 6.5 * inv}
+                        stroke="var(--accent-primary)"
+                        strokeWidth={1.5 * inv}
+                      />
+                      <circle
+                        cx={cx}
+                        cy={rotHandleY}
+                        r={7 * inv}
+                        fill="#FBF8F1"
+                        stroke="var(--accent-primary)"
+                        strokeWidth={2 * inv}
+                      />
+                      <circle
+                        cx={cx}
+                        cy={rotHandleY}
+                        r={2.2 * inv}
+                        fill="var(--accent-primary)"
+                      />
+                    </>
+                  )}
                   {corners.map((c, idx) => (
                     <circle
                       key={idx}
@@ -2406,6 +2829,105 @@ export function WhiteboardView({
           </svg>
         </div>
       </div>
+
+      {/* Floating Action Bar for Selected User Image */}
+      {singleSelected &&
+        singleSelected.type === 'image' &&
+        !singleSelected.locked &&
+        tool === 'select' && (() => {
+          const rot = singleSelected.rotation ?? 0;
+          const displayAngle =
+            rotatingAngle !== null ? rotatingAngle : Math.round(normalizeAngleDeg(rot));
+          const cx = singleSelected.x + singleSelected.width / 2;
+          const cy = singleSelected.y + singleSelected.height / 2;
+          const rotatedCorners = [
+            rotatePointAround(singleSelected.x, singleSelected.y, cx, cy, rot),
+            rotatePointAround(
+              singleSelected.x + singleSelected.width,
+              singleSelected.y,
+              cx,
+              cy,
+              rot
+            ),
+            rotatePointAround(
+              singleSelected.x,
+              singleSelected.y + singleSelected.height,
+              cx,
+              cy,
+              rot
+            ),
+            rotatePointAround(
+              singleSelected.x + singleSelected.width,
+              singleSelected.y + singleSelected.height,
+              cx,
+              cy,
+              rot
+            ),
+          ];
+          const minWorldY = Math.min(...rotatedCorners.map((p) => p.y));
+          const maxWorldY = Math.max(...rotatedCorners.map((p) => p.y));
+
+          const stageW = stageRef.current?.clientWidth ?? 0;
+          const stageH = stageRef.current?.clientHeight ?? 0;
+          const rawLeft = panX + cx * zoom;
+          const screenTop = panY + minWorldY * zoom;
+          const screenBottom = panY + maxWorldY * zoom;
+
+          const clampedLeft =
+            stageW > 220
+              ? Math.min(stageW - 110, Math.max(110, rawLeft))
+              : rawLeft;
+          const preferredTop =
+            screenTop >= 140 ? screenTop - 74 : screenBottom + 18;
+          const clampedTop =
+            stageH > 160
+              ? Math.min(stageH - 64, Math.max(76, preferredTop))
+              : preferredTop;
+
+          return (
+            <div
+              className="wb-image-action-bar"
+              style={{ left: clampedLeft, top: clampedTop }}
+              role="toolbar"
+              aria-label="Acciones de imagen"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="wb-image-action-btn"
+                title="Rotar 90° en sentido horario"
+                aria-label="Rotar imagen 90 grados"
+                onClick={() => rotateSelectedImageBy(90)}
+              >
+                <RotateCw size={15} strokeWidth={1.85} />
+                <span>Rotar 90°</span>
+              </button>
+
+              {(displayAngle !== 0 || rotatingAngle !== null) && (
+                <button
+                  type="button"
+                  className="wb-image-angle-badge mono-num"
+                  title="Restablecer rotación a 0°"
+                  aria-label={`Ángulo ${displayAngle} grados. Tocá para restablecer a 0 grados`}
+                  onClick={resetSelectedImageRotation}
+                >
+                  {displayAngle}°
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="wb-image-action-btn is-danger"
+                title="Eliminar imagen"
+                aria-label="Eliminar imagen"
+                onClick={deleteSelectedElements}
+              >
+                <Trash2 size={15} strokeWidth={1.85} />
+              </button>
+            </div>
+          );
+        })()}
 
       {/* Floating Bottom-Right Zoom Controls */}
       <div className="wb-zoom-bar" aria-label="Controles de zoom">

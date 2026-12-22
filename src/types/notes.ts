@@ -72,6 +72,8 @@ export interface ImageElement {
   height: number;
   aspectRatio: number;
   dataUrl: string;
+  /** Rotation in degrees (default 0) */
+  rotation?: number;
   /** Locked background elements (e.g. attached PDF pages) cannot be dragged or erased */
   locked?: boolean;
   pdfPageIndex?: number;

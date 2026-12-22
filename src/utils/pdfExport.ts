@@ -301,9 +301,20 @@ function renderRegionToDataUrl(params: {
       const img = params.loadedImages.get(el.id);
       if (img) {
         ctx.save();
-        drawRoundedRectPath(ctx, el.x, el.y, el.width, el.height, 10);
-        ctx.clip();
-        ctx.drawImage(img, el.x, el.y, el.width, el.height);
+        const rot = el.rotation ?? 0;
+        if (rot) {
+          const cx = el.x + el.width / 2;
+          const cy = el.y + el.height / 2;
+          ctx.translate(cx, cy);
+          ctx.rotate((rot * Math.PI) / 180);
+          drawRoundedRectPath(ctx, -el.width / 2, -el.height / 2, el.width, el.height, 10);
+          ctx.clip();
+          ctx.drawImage(img, -el.width / 2, -el.height / 2, el.width, el.height);
+        } else {
+          drawRoundedRectPath(ctx, el.x, el.y, el.width, el.height, 10);
+          ctx.clip();
+          ctx.drawImage(img, el.x, el.y, el.width, el.height);
+        }
         ctx.restore();
       }
     } else if (el.type === 'sticky') {
