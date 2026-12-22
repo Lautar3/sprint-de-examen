@@ -8,43 +8,74 @@ import type {
   NotebookColor,
 } from '../types/notes';
 
-export function useNotebooks() {
+interface UseNotebooksOptions {
+  userId: string | null;
+  enabled: boolean;
+}
+
+export function useNotebooks({ userId, enabled }: UseNotebooksOptions) {
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const refresh = useCallback(async () => {
+    if (!enabled) {
+      setNotebooks([]);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const list = await notesService.getNotebooks();
+      const list = await notesService.getNotebooks(userId);
       setNotebooks(list);
+    } catch (err) {
+      console.error('[useNotebooks] Error cargando cuadernos:', err);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [enabled, userId]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
 
-  const createNotebook = useCallback(async (input: CreateNotebookInput) => {
-    const created = await notesService.createNotebook(input);
-    setNotebooks((prev) => [created, ...prev]);
-    return created;
-  }, []);
+    if (!enabled) {
+      setNotebooks([]);
+      setIsLoading(false);
+      return;
+    }
 
-  const renameNotebook = useCallback(async (id: string, title: string) => {
-    const updated = await notesService.updateNotebookMeta(id, { title });
-    setNotebooks((prev) =>
-      prev
-        .map((nb) => (nb.id === id ? updated : nb))
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    );
-    return updated;
-  }, []);
+    setIsLoading(true);
+    notesService
+      .getNotebooks(userId)
+      .then((list) => {
+        if (!cancelled) setNotebooks(list);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('[useNotebooks] Error cargando cuadernos:', err);
+        setNotebooks([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
 
-  const changeNotebookColor = useCallback(
-    async (id: string, color: NotebookColor) => {
-      const updated = await notesService.setNotebookColor(id, color);
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, userId]);
+
+  const createNotebook = useCallback(
+    async (input: CreateNotebookInput) => {
+      const created = await notesService.createNotebook(input, userId);
+      setNotebooks((prev) => [created, ...prev]);
+      return created;
+    },
+    [userId]
+  );
+
+  const renameNotebook = useCallback(
+    async (id: string, title: string) => {
+      const updated = await notesService.updateNotebookMeta(id, { title }, userId);
       setNotebooks((prev) =>
         prev
           .map((nb) => (nb.id === id ? updated : nb))
@@ -52,7 +83,20 @@ export function useNotebooks() {
       );
       return updated;
     },
-    []
+    [userId]
+  );
+
+  const changeNotebookColor = useCallback(
+    async (id: string, color: NotebookColor) => {
+      const updated = await notesService.setNotebookColor(id, color, userId);
+      setNotebooks((prev) =>
+        prev
+          .map((nb) => (nb.id === id ? updated : nb))
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      );
+      return updated;
+    },
+    [userId]
   );
 
   const saveBoard = useCallback(
@@ -69,7 +113,7 @@ export function useNotebooks() {
         title: string;
       }
     ) => {
-      const updated = await notesService.saveNotebookBoard(id, payload);
+      const updated = await notesService.saveNotebookBoard(id, payload, userId);
       setNotebooks((prev) =>
         prev
           .map((nb) => (nb.id === id ? updated : nb))
@@ -77,13 +121,16 @@ export function useNotebooks() {
       );
       return updated;
     },
-    []
+    [userId]
   );
 
-  const deleteNotebook = useCallback(async (id: string) => {
-    await notesService.deleteNotebook(id);
-    setNotebooks((prev) => prev.filter((nb) => nb.id !== id));
-  }, []);
+  const deleteNotebook = useCallback(
+    async (id: string) => {
+      await notesService.deleteNotebook(id, userId);
+      setNotebooks((prev) => prev.filter((nb) => nb.id !== id));
+    },
+    [userId]
+  );
 
   return {
     notebooks,

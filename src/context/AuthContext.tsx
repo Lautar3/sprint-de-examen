@@ -1,0 +1,425 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { User } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+
+const GUEST_STORAGE_KEY = 'sprint_examen_guest_mode';
+
+function readStoredGuest(): boolean {
+  try {
+    return localStorage.getItem(GUEST_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredGuest(value: boolean): void {
+  try {
+    if (value) {
+      localStorage.setItem(GUEST_STORAGE_KEY, 'true');
+    } else {
+      localStorage.removeItem(GUEST_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function translateAuthError(message?: string, code?: string): string {
+  const normalized = `${code ?? ''} ${message ?? ''}`.toLowerCase();
+
+  if (
+    normalized.includes('invalid login credentials') ||
+    normalized.includes('invalid_credentials') ||
+    normalized.includes('invalid email or password')
+  ) {
+    return 'Correo o contraseña incorrectos.';
+  }
+
+  if (
+    normalized.includes('email not confirmed') ||
+    normalized.includes('email_not_confirmed')
+  ) {
+    return 'Confirmá tu correo electrónico antes de iniciar sesión (revisá tu bandeja o spam).';
+  }
+
+  if (
+    normalized.includes('password should be at least') ||
+    normalized.includes('weak_password') ||
+    normalized.includes('at least 6 characters')
+  ) {
+    return 'La contraseña debe tener al menos 6 caracteres.';
+  }
+
+  if (
+    normalized.includes('user already registered') ||
+    normalized.includes('already been registered') ||
+    normalized.includes('user_already_exists') ||
+    normalized.includes('email_exists')
+  ) {
+    return 'Ese correo ya está registrado.';
+  }
+
+  if (
+    normalized.includes('unable to validate email') ||
+    normalized.includes('invalid email') ||
+    normalized.includes('email_address_invalid') ||
+    normalized.includes('invalid format')
+  ) {
+    return 'Ingresá un correo válido.';
+  }
+
+  if (
+    normalized.includes('rate limit') ||
+    normalized.includes('too many requests') ||
+    normalized.includes('over_email_send_rate_limit') ||
+    normalized.includes('over_request_rate_limit')
+  ) {
+    return 'Demasiados intentos seguidos. Esperá un momento e intentá de nuevo.';
+  }
+
+  if (
+    normalized.includes('signup is disabled') ||
+    normalized.includes('signup_disabled')
+  ) {
+    return 'El registro con correo no está habilitado en este momento.';
+  }
+
+  if (
+    normalized.includes('provider is not enabled') ||
+    normalized.includes('unsupported provider')
+  ) {
+    return 'Este proveedor de inicio de sesión todavía no está habilitado.';
+  }
+
+  if (
+    normalized.includes('failed to fetch') ||
+    normalized.includes('network')
+  ) {
+    return 'No pudimos conectar con el servidor. Revisá tu conexión a internet.';
+  }
+
+  return 'No pudimos completar el acceso. Intentá nuevamente.';
+}
+
+export interface AuthActionResult {
+  error: string | null;
+  info?: string | null;
+}
+
+export interface AuthContextValue {
+  user: User | null;
+  loading: boolean;
+  isGuest: boolean;
+  isSupabaseConfigured: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
+  signInWithGoogle: () => Promise<AuthActionResult>;
+  signInWithGitHub: () => Promise<AuthActionResult>;
+  signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
+  signUpWithEmail: (
+    email: string,
+    password: string,
+    name?: string
+  ) => Promise<AuthActionResult>;
+  continueAsGuest: () => void;
+  signOut: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isGuest, setIsGuest] = useState<boolean>(readStoredGuest);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (!isMounted) return;
+        if (error) {
+          console.error('[Auth] Error obteniendo sesión inicial:', error.message);
+        }
+        const sessionUser = data.session?.user ?? null;
+        setUser(sessionUser);
+        if (sessionUser) {
+          setIsGuest(false);
+          writeStoredGuest(false);
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        console.error('[Auth] Error inesperado obteniendo sesión:', err);
+        setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!isMounted) return;
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      setAuthError(null);
+      if (nextUser) {
+        setIsGuest(false);
+        writeStoredGuest(false);
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
+  const signInWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
+    setAuthError(null);
+    if (!supabase) {
+      const msg =
+        'La sincronización en la nube no está configurada en este entorno. Podés continuar en modo local.';
+      setAuthError(msg);
+      return { error: msg };
+    }
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+
+    if (error) {
+      console.error('[Auth] Error al iniciar sesión con Google:', error.message);
+      const friendly = translateAuthError(error.message, error.code);
+      setAuthError(friendly);
+      return { error: friendly };
+    }
+
+    return { error: null };
+  }, []);
+
+  const signInWithGitHub = useCallback(async (): Promise<AuthActionResult> => {
+    setAuthError(null);
+    if (!supabase) {
+      const msg =
+        'La sincronización en la nube no está configurada en este entorno. Podés continuar en modo local.';
+      setAuthError(msg);
+      return { error: msg };
+    }
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'github',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+
+    if (error) {
+      console.error('[Auth] Error al iniciar sesión con GitHub:', error.message);
+      const friendly = translateAuthError(error.message, error.code);
+      setAuthError(friendly);
+      return { error: friendly };
+    }
+
+    return { error: null };
+  }, []);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      setAuthError(null);
+      const trimmedEmail = email.trim();
+
+      if (!EMAIL_REGEX.test(trimmedEmail)) {
+        const msg = 'Ingresá un correo válido.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      if (!password) {
+        const msg = 'Ingresá tu contraseña.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      if (!supabase) {
+        const msg =
+          'La sincronización en la nube no está configurada en este entorno. Podés continuar en modo local.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      const { error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
+
+      if (error) {
+        console.error('[Auth] Error al iniciar sesión con correo:', error.message);
+        const friendly = translateAuthError(error.message, error.code);
+        setAuthError(friendly);
+        return { error: friendly };
+      }
+
+      return { error: null };
+    },
+    []
+  );
+
+  const signUpWithEmail = useCallback(
+    async (
+      email: string,
+      password: string,
+      name?: string
+    ): Promise<AuthActionResult> => {
+      setAuthError(null);
+      const trimmedEmail = email.trim();
+      const trimmedName = name?.trim() || undefined;
+
+      if (!EMAIL_REGEX.test(trimmedEmail)) {
+        const msg = 'Ingresá un correo válido.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      if (password.length < 6) {
+        const msg = 'La contraseña debe tener al menos 6 caracteres.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      if (!supabase) {
+        const msg =
+          'La sincronización en la nube no está configurada en este entorno. Podés continuar en modo local.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: trimmedEmail,
+        password,
+        options: {
+          emailRedirectTo: window.location.origin,
+          data: {
+            full_name: trimmedName,
+          },
+        },
+      });
+
+      if (error) {
+        console.error('[Auth] Error al crear cuenta con correo:', error.message);
+        const friendly = translateAuthError(error.message, error.code);
+        setAuthError(friendly);
+        return { error: friendly };
+      }
+
+      // Supabase returns a user with empty identities if the email is already registered
+      if (
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0
+      ) {
+        const msg = 'Ese correo ya está registrado.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      if (!data.session) {
+        return {
+          error: null,
+          info: '¡Cuenta creada! Revisá tu correo para confirmarla y luego iniciá sesión.',
+        };
+      }
+
+      return { error: null };
+    },
+    []
+  );
+
+  const continueAsGuest = useCallback(() => {
+    setAuthError(null);
+    setIsGuest(true);
+    writeStoredGuest(true);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    setAuthError(null);
+    setIsGuest(false);
+    writeStoredGuest(false);
+
+    if (supabase) {
+      try {
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+          console.error('[Auth] Error al cerrar sesión:', error.message);
+        }
+      } catch (err) {
+        console.error('[Auth] Error inesperado al cerrar sesión:', err);
+      }
+    }
+    setUser(null);
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      loading,
+      isGuest,
+      isSupabaseConfigured,
+      authError,
+      clearAuthError,
+      signInWithGoogle,
+      signInWithGitHub,
+      signInWithEmail,
+      signUpWithEmail,
+      continueAsGuest,
+      signOut,
+    }),
+    [
+      user,
+      loading,
+      isGuest,
+      authError,
+      clearAuthError,
+      signInWithGoogle,
+      signInWithGitHub,
+      signInWithEmail,
+      signUpWithEmail,
+      continueAsGuest,
+      signOut,
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth debe usarse dentro de un AuthProvider');
+  }
+  return ctx;
+}

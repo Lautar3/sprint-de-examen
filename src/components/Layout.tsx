@@ -3,13 +3,18 @@ import {
   BarChart3,
   CalendarDays,
   Home,
+  LogIn,
+  LogOut,
   Menu,
   Moon,
   NotebookPen,
   Sprout,
   Sun,
   Trees,
+  UserRound,
 } from 'lucide-react';
+import type { User } from '@supabase/supabase-js';
+import { useAuth } from '../context/AuthContext';
 import type { NavTab, ThemeMode } from '../types/exam';
 
 interface LayoutProps {
@@ -30,6 +35,40 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
   { id: 'stats', label: 'Estadísticas', icon: BarChart3 },
   { id: 'notes', label: 'Notas', icon: NotebookPen },
 ];
+
+function getUserDisplayInfo(user: User | null): {
+  firstName: string;
+  initial: string;
+  avatarUrl: string | null;
+} {
+  if (!user) {
+    return {
+      firstName: 'Modo local',
+      initial: 'L',
+      avatarUrl: null,
+    };
+  }
+
+  const meta = user.user_metadata as Record<string, unknown> | undefined;
+  const rawName =
+    (typeof meta?.full_name === 'string' && meta.full_name.trim()) ||
+    (typeof meta?.name === 'string' && meta.name.trim()) ||
+    (typeof meta?.user_name === 'string' && meta.user_name.trim()) ||
+    (typeof meta?.preferred_username === 'string' &&
+      meta.preferred_username.trim()) ||
+    (typeof user.email === 'string' && user.email.split('@')[0]) ||
+    'Estudiante';
+
+  const firstName = rawName.split(/\s+/)[0] || rawName;
+  const initial = firstName.charAt(0).toUpperCase() || 'E';
+
+  const avatarUrl =
+    (typeof meta?.avatar_url === 'string' && meta.avatar_url.trim()) ||
+    (typeof meta?.picture === 'string' && meta.picture.trim()) ||
+    null;
+
+  return { firstName, initial, avatarUrl };
+}
 
 function readInitialCollapsed(): boolean {
   try {
@@ -55,11 +94,19 @@ export function Layout({
   fullBleed = false,
   children,
 }: LayoutProps) {
+  const { user, isGuest, signOut, isSupabaseConfigured } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState<boolean>(readInitialCollapsed);
   const [showPattern, setShowPattern] = useState<boolean>(
     readInitialPatternEnabled
   );
+  const [avatarFailed, setAvatarFailed] = useState<boolean>(false);
   const isDark = theme === 'dark';
+
+  const { firstName, initial, avatarUrl } = getUserDisplayInfo(user);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
 
   useEffect(() => {
     try {
@@ -83,6 +130,52 @@ export function Layout({
   const patternTooltip = showPattern
     ? 'Trama de fondo (activada)'
     : 'Trama de fondo (desactivada)';
+
+  const showAvatarImage = Boolean(user && avatarUrl && !avatarFailed);
+
+  const renderAvatar = (compactMobile = false) => {
+    if (showAvatarImage && avatarUrl) {
+      return (
+        <img
+          src={avatarUrl}
+          alt={firstName}
+          className={
+            compactMobile ? 'mobile-profile-avatar' : 'sidebar-profile-avatar'
+          }
+          referrerPolicy="no-referrer"
+          onError={() => setAvatarFailed(true)}
+        />
+      );
+    }
+
+    if (user) {
+      return (
+        <span
+          className={
+            compactMobile
+              ? 'mobile-profile-avatar-fallback'
+              : 'sidebar-profile-avatar-fallback'
+          }
+          aria-hidden="true"
+        >
+          {initial}
+        </span>
+      );
+    }
+
+    return (
+      <span
+        className={
+          compactMobile
+            ? 'mobile-profile-avatar-fallback'
+            : 'sidebar-profile-avatar-fallback is-guest'
+        }
+        aria-hidden="true"
+      >
+        <UserRound size={compactMobile ? 14 : 16} strokeWidth={1.85} />
+      </span>
+    );
+  };
 
   return (
     <div className={`app-shell ${isCollapsed ? 'is-sidebar-collapsed' : ''}`}>
@@ -142,6 +235,78 @@ export function Layout({
           })}
         </nav>
 
+        {/* User Profile / Session Block (above theme selector) */}
+        {isCollapsed ? (
+          <div className="sidebar-profile-collapsed">
+            <div
+              className="sidebar-profile-avatar-wrap"
+              data-tooltip={user ? `${firstName} (en la nube)` : 'Modo local'}
+            >
+              {renderAvatar(false)}
+            </div>
+
+            {user ? (
+              <button
+                type="button"
+                className="sidebar-profile-collapsed-btn"
+                onClick={() => void signOut()}
+                aria-label="Cerrar sesión"
+                data-tooltip="Cerrar sesión"
+              >
+                <LogOut size={17} strokeWidth={1.75} />
+              </button>
+            ) : (
+              isGuest &&
+              isSupabaseConfigured && (
+                <button
+                  type="button"
+                  className="sidebar-profile-collapsed-btn is-google"
+                  onClick={() => void signOut()}
+                  aria-label="Iniciar sesión"
+                  data-tooltip="Iniciar sesión"
+                >
+                  <LogIn size={17} strokeWidth={1.85} />
+                </button>
+              )
+            )}
+          </div>
+        ) : (
+          <div className="sidebar-profile">
+            <div className="sidebar-profile-row">
+              {renderAvatar(false)}
+              <div className="sidebar-profile-info">
+                <span className="sidebar-profile-name">{firstName}</span>
+                <span className="sidebar-profile-sub">
+                  {user ? 'Sincronizado en la nube' : 'Solo este dispositivo'}
+                </span>
+              </div>
+            </div>
+
+            {user ? (
+              <button
+                type="button"
+                className="sidebar-profile-action"
+                onClick={() => void signOut()}
+              >
+                <LogOut size={14} strokeWidth={1.85} />
+                <span>Cerrar sesión</span>
+              </button>
+            ) : (
+              isGuest &&
+              isSupabaseConfigured && (
+                <button
+                  type="button"
+                  className="sidebar-profile-action is-google"
+                  onClick={() => void signOut()}
+                >
+                  <LogIn size={14} strokeWidth={1.85} />
+                  <span>Iniciar sesión</span>
+                </button>
+              )
+            )}
+          </div>
+        )}
+
         <div className="sidebar-footer">
           <button
             type="button"
@@ -186,6 +351,33 @@ export function Layout({
         </button>
 
         <div className="mobile-header-actions">
+          {user ? (
+            <button
+              type="button"
+              className="mobile-profile-btn"
+              onClick={() => void signOut()}
+              aria-label={`Cerrar sesión (${firstName})`}
+              title="Cerrar sesión"
+            >
+              {renderAvatar(true)}
+              <LogOut size={14} strokeWidth={1.85} />
+            </button>
+          ) : (
+            isGuest &&
+            isSupabaseConfigured && (
+              <button
+                type="button"
+                className="mobile-profile-btn"
+                onClick={() => void signOut()}
+                aria-label="Iniciar sesión"
+                title="Iniciar sesión"
+              >
+                <LogIn size={14} strokeWidth={1.85} />
+                <span>Entrar</span>
+              </button>
+            )
+          )}
+
           <button
             type="button"
             className={`pattern-toggle-compact ${showPattern ? 'is-active' : ''}`}

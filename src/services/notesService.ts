@@ -1,4 +1,6 @@
+import { supabase } from '../lib/supabase';
 import type {
+  BoardElement,
   BoardLayoutMode,
   BoardTheme,
   CreateNotebookInput,
@@ -11,11 +13,61 @@ const DB_VERSION = 1;
 const STORE_NAME = 'notebooks';
 const SEEDED_FLAG_KEY = 'sprint_examen_notes_seeded_v1';
 
-function generateId(prefix: string): string {
+const NOTEBOOK_COLUMNS =
+  'id, user_id, title, color, board_theme, layout_mode, page_count, elements, updated_at';
+
+interface NotebookRow {
+  id: string;
+  user_id: string;
+  title: string;
+  color: NotebookColor;
+  board_theme: BoardTheme | null;
+  layout_mode: BoardLayoutMode | null;
+  page_count: number | null;
+  elements: BoardElement[] | null;
+  updated_at: string;
+}
+
+function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function generateLocalId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}_${crypto.randomUUID()}`;
   }
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function mapNotebookRow(
+  row: NotebookRow,
+  viewport?: { panX: number; panY: number; zoom: number }
+): Notebook {
+  const updatedAt = row.updated_at || new Date().toISOString();
+  return normalizeNotebook({
+    id: row.id,
+    title: row.title || 'Cuaderno sin título',
+    color: row.color || 'salvia',
+    boardTheme: row.board_theme || 'cozy-light',
+    layoutMode: row.layout_mode === 'paged' ? 'paged' : 'free',
+    pageCount:
+      typeof row.page_count === 'number' && Number.isFinite(row.page_count)
+        ? Math.max(1, Math.floor(row.page_count))
+        : 1,
+    panX: viewport?.panX ?? 0,
+    panY: viewport?.panY ?? 0,
+    zoom: viewport?.zoom ?? 1,
+    elements: Array.isArray(row.elements) ? row.elements : [],
+    createdAt: updatedAt,
+    updatedAt,
+  });
 }
 
 function buildSeedNotebooks(): Notebook[] {
@@ -134,6 +186,7 @@ function normalizeNotebook(raw: Notebook): Notebook {
       typeof raw.pageCount === 'number' && Number.isFinite(raw.pageCount)
         ? Math.max(1, Math.floor(raw.pageCount))
         : 1,
+    elements: Array.isArray(raw.elements) ? raw.elements : [],
   };
 }
 
@@ -190,17 +243,43 @@ async function ensureSeeded(): Promise<void> {
 }
 
 /**
- * Asynchronous IndexedDB persistence service for Notebooks and vector Whiteboards.
- * Structured with clean Promise methods ready to migrate to a REST API backend.
+ * Persistence service for Notebooks and vector Whiteboards.
+ * Uses Supabase cloud sync for authenticated users and IndexedDB for guest mode.
  */
 export const notesService = {
-  async getNotebooks(): Promise<Notebook[]> {
+  async getNotebooks(userId?: string | null): Promise<Notebook[]> {
+    if (userId && supabase) {
+      const { data, error } = await supabase
+        .from('notebooks')
+        .select(NOTEBOOK_COLUMNS)
+        .eq('user_id', userId)
+        .order('updated_at', { ascending: false });
+
+      if (error) throw error;
+      return ((data ?? []) as NotebookRow[]).map((row) => mapNotebookRow(row));
+    }
+
     await ensureSeeded();
     const list = await getAllRaw();
     return list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   },
 
-  async getNotebookById(id: string): Promise<Notebook | null> {
+  async getNotebookById(
+    id: string,
+    userId?: string | null
+  ): Promise<Notebook | null> {
+    if (userId && supabase) {
+      const { data, error } = await supabase
+        .from('notebooks')
+        .select(NOTEBOOK_COLUMNS)
+        .eq('id', id)
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (error) throw error;
+      return data ? mapNotebookRow(data as NotebookRow) : null;
+    }
+
     await ensureSeeded();
     const db = await openNotesDB();
     return new Promise((resolve, reject) => {
@@ -215,12 +294,38 @@ export const notesService = {
     });
   },
 
-  async createNotebook(input: CreateNotebookInput): Promise<Notebook> {
-    await ensureSeeded();
+  async createNotebook(
+    input: CreateNotebookInput,
+    userId?: string | null
+  ): Promise<Notebook> {
     const now = new Date().toISOString();
+    const title = input.title.trim() || 'Cuaderno sin título';
+
+    if (userId && supabase) {
+      const { data, error } = await supabase
+        .from('notebooks')
+        .insert({
+          id: generateUuid(),
+          user_id: userId,
+          title,
+          color: input.color,
+          board_theme: 'cozy-light',
+          layout_mode: 'free',
+          page_count: 1,
+          elements: [],
+          updated_at: now,
+        })
+        .select(NOTEBOOK_COLUMNS)
+        .single();
+
+      if (error) throw error;
+      return mapNotebookRow(data as NotebookRow);
+    }
+
+    await ensureSeeded();
     const created: Notebook = {
-      id: generateId('nb'),
-      title: input.title.trim() || 'Cuaderno sin título',
+      id: generateLocalId('nb'),
+      title,
       color: input.color,
       boardTheme: 'cozy-light',
       layoutMode: 'free',
@@ -238,8 +343,35 @@ export const notesService = {
 
   async updateNotebookMeta(
     id: string,
-    patch: Partial<Pick<Notebook, 'title' | 'color' | 'boardTheme'>>
+    patch: Partial<Pick<Notebook, 'title' | 'color' | 'boardTheme'>>,
+    userId?: string | null
   ): Promise<Notebook> {
+    if (userId && supabase) {
+      const updatePayload: Record<string, unknown> = {
+        updated_at: new Date().toISOString(),
+      };
+      if (patch.title !== undefined && patch.title.trim()) {
+        updatePayload.title = patch.title.trim();
+      }
+      if (patch.color !== undefined) {
+        updatePayload.color = patch.color;
+      }
+      if (patch.boardTheme !== undefined) {
+        updatePayload.board_theme = patch.boardTheme;
+      }
+
+      const { data, error } = await supabase
+        .from('notebooks')
+        .update(updatePayload)
+        .eq('id', id)
+        .eq('user_id', userId)
+        .select(NOTEBOOK_COLUMNS)
+        .single();
+
+      if (error) throw error;
+      return mapNotebookRow(data as NotebookRow);
+    }
+
     const existing = await this.getNotebookById(id);
     if (!existing) {
       throw new Error(`Notebook not found: ${id}`);
@@ -247,7 +379,8 @@ export const notesService = {
     const updated: Notebook = {
       ...existing,
       ...patch,
-      title: patch.title !== undefined ? patch.title.trim() || existing.title : existing.title,
+      title:
+        patch.title !== undefined ? patch.title.trim() || existing.title : existing.title,
       updatedAt: new Date().toISOString(),
     };
     await putRaw(updated);
@@ -265,8 +398,36 @@ export const notesService = {
       layoutMode: BoardLayoutMode;
       pageCount: number;
       title: string;
-    }
+    },
+    userId?: string | null
   ): Promise<Notebook> {
+    const now = new Date().toISOString();
+    const safePageCount = Math.max(1, Math.floor(payload.pageCount));
+
+    if (userId && supabase) {
+      const { data, error } = await supabase
+        .from('notebooks')
+        .update({
+          title: payload.title.trim() || 'Cuaderno sin título',
+          board_theme: payload.boardTheme,
+          layout_mode: payload.layoutMode,
+          page_count: safePageCount,
+          elements: payload.elements,
+          updated_at: now,
+        })
+        .eq('id', id)
+        .eq('user_id', userId)
+        .select(NOTEBOOK_COLUMNS)
+        .single();
+
+      if (error) throw error;
+      return mapNotebookRow(data as NotebookRow, {
+        panX: payload.panX,
+        panY: payload.panY,
+        zoom: payload.zoom,
+      });
+    }
+
     const existing = await this.getNotebookById(id);
     if (!existing) {
       throw new Error(`Notebook not found: ${id}`);
@@ -276,22 +437,37 @@ export const notesService = {
       title: payload.title.trim() || existing.title,
       boardTheme: payload.boardTheme,
       layoutMode: payload.layoutMode,
-      pageCount: Math.max(1, Math.floor(payload.pageCount)),
+      pageCount: safePageCount,
       panX: payload.panX,
       panY: payload.panY,
       zoom: payload.zoom,
       elements: payload.elements,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     };
     await putRaw(updated);
     return updated;
   },
 
-  async deleteNotebook(id: string): Promise<void> {
+  async deleteNotebook(id: string, userId?: string | null): Promise<void> {
+    if (userId && supabase) {
+      const { error } = await supabase
+        .from('notebooks')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', userId);
+
+      if (error) throw error;
+      return;
+    }
+
     await deleteRaw(id);
   },
 
-  async setNotebookColor(id: string, color: NotebookColor): Promise<Notebook> {
-    return this.updateNotebookMeta(id, { color });
+  async setNotebookColor(
+    id: string,
+    color: NotebookColor,
+    userId?: string | null
+  ): Promise<Notebook> {
+    return this.updateNotebookMeta(id, { color }, userId);
   },
 };

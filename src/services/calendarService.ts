@@ -1,16 +1,54 @@
+import { supabase } from '../lib/supabase';
 import type {
   CalendarEvent,
+  CalendarEventCategory,
   CreateCalendarEventInput,
 } from '../types/exam';
 import { createOffsetIsoDate } from '../utils/dateUtils';
 
 const CALENDAR_EVENTS_KEY = 'sprint_examen_calendar_events_v1';
+const CALENDAR_EVENT_COLUMNS =
+  'id, user_id, title, date, time, category, description, subject_id';
 
-function generateId(): string {
+interface CalendarEventRow {
+  id: string;
+  user_id: string;
+  title: string;
+  date: string;
+  time: string | null;
+  category: CalendarEventCategory;
+  description: string | null;
+  subject_id: string | null;
+}
+
+function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function generateLocalId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `evt_${crypto.randomUUID()}`;
   }
   return `evt_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function mapCalendarEventRow(row: CalendarEventRow): CalendarEvent {
+  return {
+    id: row.id,
+    title: row.title,
+    date: row.date.slice(0, 10),
+    time: row.time ?? undefined,
+    category: row.category,
+    description: row.description ?? undefined,
+    subjectId: row.subject_id ?? undefined,
+  };
 }
 
 function buildSeedEvents(): CalendarEvent[] {
@@ -68,19 +106,52 @@ function writeEventsRaw(events: CalendarEvent[]): void {
 }
 
 /**
- * Asynchronous persistence facade over localStorage for CalendarEvent entities.
- * Designed with Promise signatures so it can be replaced with a REST API client
- * without modifying UI components.
+ * Persistence facade supporting Supabase cloud sync for authenticated users
+ * and localStorage fallback for guest mode.
  */
 export const calendarService = {
-  async getEvents(): Promise<CalendarEvent[]> {
+  async getEvents(userId?: string | null): Promise<CalendarEvent[]> {
+    if (userId && supabase) {
+      const { data, error } = await supabase
+        .from('calendar_events')
+        .select(CALENDAR_EVENT_COLUMNS)
+        .eq('user_id', userId)
+        .order('date', { ascending: true });
+
+      if (error) throw error;
+      return ((data ?? []) as CalendarEventRow[]).map(mapCalendarEventRow);
+    }
+
     return readEventsRaw();
   },
 
-  async createEvent(input: CreateCalendarEventInput): Promise<CalendarEvent> {
+  async createEvent(
+    input: CreateCalendarEventInput,
+    userId?: string | null
+  ): Promise<CalendarEvent> {
+    if (userId && supabase) {
+      const { data, error } = await supabase
+        .from('calendar_events')
+        .insert({
+          id: generateUuid(),
+          user_id: userId,
+          title: input.title.trim(),
+          date: input.date.slice(0, 10),
+          time: input.time?.trim() || null,
+          category: input.category,
+          description: input.description?.trim() || null,
+          subject_id: input.subjectId || null,
+        })
+        .select(CALENDAR_EVENT_COLUMNS)
+        .single();
+
+      if (error) throw error;
+      return mapCalendarEventRow(data as CalendarEventRow);
+    }
+
     const events = readEventsRaw();
     const created: CalendarEvent = {
-      id: generateId(),
+      id: generateLocalId(),
       title: input.title.trim(),
       date: input.date.slice(0, 10),
       time: input.time?.trim() || undefined,
@@ -94,8 +165,29 @@ export const calendarService = {
 
   async updateEvent(
     eventId: string,
-    input: CreateCalendarEventInput
+    input: CreateCalendarEventInput,
+    userId?: string | null
   ): Promise<CalendarEvent> {
+    if (userId && supabase) {
+      const { data, error } = await supabase
+        .from('calendar_events')
+        .update({
+          title: input.title.trim(),
+          date: input.date.slice(0, 10),
+          time: input.time?.trim() || null,
+          category: input.category,
+          description: input.description?.trim() || null,
+          subject_id: input.subjectId || null,
+        })
+        .eq('id', eventId)
+        .eq('user_id', userId)
+        .select(CALENDAR_EVENT_COLUMNS)
+        .single();
+
+      if (error) throw error;
+      return mapCalendarEventRow(data as CalendarEventRow);
+    }
+
     const events = readEventsRaw();
     let updatedEvent: CalendarEvent | null = null;
 
@@ -121,7 +213,18 @@ export const calendarService = {
     return updatedEvent;
   },
 
-  async deleteEvent(eventId: string): Promise<void> {
+  async deleteEvent(eventId: string, userId?: string | null): Promise<void> {
+    if (userId && supabase) {
+      const { error } = await supabase
+        .from('calendar_events')
+        .delete()
+        .eq('id', eventId)
+        .eq('user_id', userId);
+
+      if (error) throw error;
+      return;
+    }
+
     const events = readEventsRaw();
     writeEventsRaw(events.filter((ev) => ev.id !== eventId));
   },

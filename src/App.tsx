@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Sprout } from 'lucide-react';
+import { AuthScreen } from './components/AuthScreen';
 import { Layout } from './components/Layout';
 import { SubjectModal } from './components/SubjectModal';
 import { WhiteboardView } from './components/WhiteboardView';
+import { useAuth } from './context/AuthContext';
 import { useCalendarEvents } from './hooks/useCalendarEvents';
 import { useExamData } from './hooks/useExamData';
 import { useNotebooks } from './hooks/useNotebooks';
@@ -30,11 +33,18 @@ type SubjectModalState =
 
 export function App() {
   const { theme, toggleTheme } = useTheme();
+  const { user, loading: authLoading, isGuest } = useAuth();
+
+  const isAuthenticated = Boolean(user);
+  const isWorkspaceEnabled = !authLoading && (isAuthenticated || isGuest);
+  const activeUserId = user?.id ?? null;
+
   const {
     subjects,
     sprintLogs,
     isLoading,
     createSubject,
+    loadSampleSubjects,
     updateSubject,
     deleteSubject,
     setSubjectArchived,
@@ -43,14 +53,14 @@ export function App() {
     updateTopicSprintsCount,
     deleteTopic,
     recordSprint,
-  } = useExamData();
+  } = useExamData({ userId: activeUserId, enabled: isWorkspaceEnabled });
 
   const {
     events: calendarEvents,
     createEvent,
     updateEvent,
     deleteEvent,
-  } = useCalendarEvents();
+  } = useCalendarEvents({ userId: activeUserId, enabled: isWorkspaceEnabled });
 
   const {
     notebooks,
@@ -60,10 +70,35 @@ export function App() {
     changeNotebookColor,
     saveBoard,
     deleteNotebook,
-  } = useNotebooks();
+  } = useNotebooks({ userId: activeUserId, enabled: isWorkspaceEnabled });
 
   const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
   const [modalState, setModalState] = useState<SubjectModalState>({ open: false });
+
+  // Reset open route & modal cleanly when switching user / guest / signing out
+  useEffect(() => {
+    setRoute({ view: 'dashboard' });
+    setModalState({ open: false });
+  }, [activeUserId, isGuest]);
+
+  if (authLoading) {
+    return (
+      <div className="auth-shell">
+        <div className="bg-nature-pattern" aria-hidden="true" />
+        <main className="auth-card">
+          <div className="auth-brand-badge" aria-hidden="true">
+            <Sprout size={30} strokeWidth={1.85} />
+          </div>
+          <h1 className="auth-title">Sprint de Examen</h1>
+          <p className="auth-subtitle">Preparando tu espacio de estudio...</p>
+        </main>
+      </div>
+    );
+  }
+
+  if (!user && !isGuest) {
+    return <AuthScreen theme={theme} onToggleTheme={toggleTheme} />;
+  }
 
   const activeTab: NavTab =
     route.view === 'calendar'
@@ -118,6 +153,7 @@ export function App() {
         <WhiteboardView
           key={selectedNotebook.id}
           notebook={selectedNotebook}
+          isCloudSync={isAuthenticated}
           onBack={() => setRoute({ view: 'notes' })}
           onSaveBoard={saveBoard}
         />
@@ -224,6 +260,13 @@ export function App() {
             await deleteSubject(subjectId);
           }}
           onOpenCalendarDate={handleOpenCalendarDate}
+          onLoadSampleSubjects={
+            isAuthenticated
+              ? async () => {
+                  await loadSampleSubjects();
+                }
+              : undefined
+          }
         />
       )}
 

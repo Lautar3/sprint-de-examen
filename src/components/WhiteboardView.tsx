@@ -70,6 +70,7 @@ import {
 
 interface WhiteboardViewProps {
   notebook: Notebook;
+  isCloudSync?: boolean;
   onBack: () => void;
   onSaveBoard: (
     id: string,
@@ -236,6 +237,7 @@ type ActiveInteraction =
 
 export function WhiteboardView({
   notebook,
+  isCloudSync = false,
   onBack,
   onSaveBoard,
 }: WhiteboardViewProps) {
@@ -317,6 +319,7 @@ export function WhiteboardView({
 
   const isDirtyRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
+  const debounceMs = isCloudSync ? 650 : 500;
 
   const scheduleAutoSave = useCallback(() => {
     isDirtyRef.current = true;
@@ -333,30 +336,35 @@ export function WhiteboardView({
       isDirtyRef.current = false;
       try {
         await onSaveBoard(notebook.id, latestPayloadRef.current);
+      } catch (err) {
+        console.error('[Whiteboard] Error al sincronizar cuaderno:', err);
       } finally {
-        setSaveState('saved');
+        if (!isDirtyRef.current && saveTimerRef.current === null) {
+          setSaveState('saved');
+        }
       }
-    }, 500);
-  }, [notebook.id, onSaveBoard]);
+    }, debounceMs);
+  }, [debounceMs, notebook.id, onSaveBoard]);
 
-  const didMountRef = useRef(false);
+  const didMountContentRef = useRef(false);
   useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
+    if (!didMountContentRef.current) {
+      didMountContentRef.current = true;
       return;
     }
     scheduleAutoSave();
-  }, [
-    elements,
-    boardTheme,
-    layoutMode,
-    pageCount,
-    title,
-    panX,
-    panY,
-    zoom,
-    scheduleAutoSave,
-  ]);
+  }, [elements, boardTheme, layoutMode, pageCount, title, scheduleAutoSave]);
+
+  const didMountViewportRef = useRef(false);
+  useEffect(() => {
+    if (!didMountViewportRef.current) {
+      didMountViewportRef.current = true;
+      return;
+    }
+    if (!isCloudSync) {
+      scheduleAutoSave();
+    }
+  }, [panX, panY, zoom, isCloudSync, scheduleAutoSave]);
 
   useEffect(() => {
     return () => {
@@ -1260,7 +1268,11 @@ export function WhiteboardView({
     }
 
     interactionRef.current = null;
-    if (active.kind !== 'marquee') {
+    if (
+      active.kind !== 'marquee' &&
+      !(isCloudSync && active.kind === 'pan') &&
+      !(active.kind === 'move-group' && !active.moved)
+    ) {
       scheduleAutoSave();
     }
   };

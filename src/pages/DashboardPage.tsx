@@ -7,6 +7,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -40,6 +41,7 @@ interface DashboardPageProps {
   onToggleArchiveSubject: (subjectId: string, archived: boolean) => Promise<void>;
   onDeleteSubject: (subjectId: string) => Promise<void>;
   onOpenCalendarDate: (isoDate?: string) => void;
+  onLoadSampleSubjects?: () => Promise<void>;
 }
 
 type SubjectFilter = 'active' | 'archived';
@@ -73,10 +75,12 @@ export function DashboardPage({
   onToggleArchiveSubject,
   onDeleteSubject,
   onOpenCalendarDate,
+  onLoadSampleSubjects,
 }: DashboardPageProps) {
   const [filter, setFilter] = useState<SubjectFilter>('active');
   const [menu, setMenu] = useState<MenuState>({ open: false });
   const [subjectToDelete, setSubjectToDelete] = useState<Subject | null>(null);
+  const [isLoadingSamples, setIsLoadingSamples] = useState(false);
 
   const activeSubjects = useMemo(
     () => subjects.filter((s) => !s.archived),
@@ -366,18 +370,43 @@ export function DashboardPage({
                     ? 'Podés sumar una nueva materia o restaurar alguna desde la pestaña Archivadas.'
                     : 'Agregá tu primer parcial con los temas del programa y empezá a estudiar en bloques tranquilos de 25 o 50 minutos.'}
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={onOpenNewSubject}
-                >
-                  <Plus size={15} strokeWidth={1.75} />
-                  <span>
-                    {archivedSubjects.length > 0
-                      ? 'Nueva materia'
-                      : 'Crear mi primera materia'}
-                  </span>
-                </button>
+                <div className="empty-state-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={onOpenNewSubject}
+                  >
+                    <Plus size={15} strokeWidth={1.75} />
+                    <span>
+                      {archivedSubjects.length > 0
+                        ? 'Nueva materia'
+                        : 'Crear mi primera materia'}
+                    </span>
+                  </button>
+
+                  {archivedSubjects.length === 0 && onLoadSampleSubjects && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={isLoadingSamples}
+                      onClick={async () => {
+                        setIsLoadingSamples(true);
+                        try {
+                          await onLoadSampleSubjects();
+                        } finally {
+                          setIsLoadingSamples(false);
+                        }
+                      }}
+                    >
+                      <Sparkles size={15} strokeWidth={1.75} />
+                      <span>
+                        {isLoadingSamples
+                          ? 'Cargando ejemplo...'
+                          : 'Cargar materias de ejemplo'}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
             )
           ) : (
