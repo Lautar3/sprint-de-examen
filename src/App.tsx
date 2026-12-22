@@ -1,0 +1,264 @@
+import { useState } from 'react';
+import { Layout } from './components/Layout';
+import { SubjectModal } from './components/SubjectModal';
+import { WhiteboardView } from './components/WhiteboardView';
+import { useCalendarEvents } from './hooks/useCalendarEvents';
+import { useExamData } from './hooks/useExamData';
+import { useNotebooks } from './hooks/useNotebooks';
+import { useTheme } from './hooks/useTheme';
+import { CalendarPage } from './pages/CalendarPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { NotesPage } from './pages/NotesPage';
+import { SprintSessionPage } from './pages/SprintSessionPage';
+import { StatsPage } from './pages/StatsPage';
+import { SubjectDetailPage } from './pages/SubjectDetailPage';
+import type { NavTab, Subject } from './types/exam';
+
+type ActiveRoute =
+  | { view: 'dashboard' }
+  | { view: 'calendar'; focusDate?: string }
+  | { view: 'stats' }
+  | { view: 'notes' }
+  | { view: 'whiteboard'; notebookId: string }
+  | { view: 'subject-detail'; subjectId: string }
+  | { view: 'sprint'; subjectId: string; topicId: string };
+
+type SubjectModalState =
+  | { open: false }
+  | { open: true; mode: 'create'; initialDate?: string }
+  | { open: true; mode: 'edit'; subject: Subject };
+
+export function App() {
+  const { theme, toggleTheme } = useTheme();
+  const {
+    subjects,
+    sprintLogs,
+    isLoading,
+    createSubject,
+    updateSubject,
+    deleteSubject,
+    setSubjectArchived,
+    addTopic,
+    updateTopicStatus,
+    updateTopicSprintsCount,
+    deleteTopic,
+    recordSprint,
+  } = useExamData();
+
+  const {
+    events: calendarEvents,
+    createEvent,
+    updateEvent,
+    deleteEvent,
+  } = useCalendarEvents();
+
+  const {
+    notebooks,
+    isLoading: isNotesLoading,
+    createNotebook,
+    renameNotebook,
+    changeNotebookColor,
+    saveBoard,
+    deleteNotebook,
+  } = useNotebooks();
+
+  const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
+  const [modalState, setModalState] = useState<SubjectModalState>({ open: false });
+
+  const activeTab: NavTab =
+    route.view === 'calendar'
+      ? 'calendar'
+      : route.view === 'stats'
+      ? 'stats'
+      : route.view === 'notes' || route.view === 'whiteboard'
+      ? 'notes'
+      : 'dashboard';
+
+  const handleSelectTab = (tab: NavTab) => {
+    setRoute({ view: tab });
+  };
+
+  const handleSelectSubject = (subjectId: string) => {
+    setRoute({ view: 'subject-detail', subjectId });
+  };
+
+  const handleStartSprint = (subjectId: string, topicId: string) => {
+    setRoute({ view: 'sprint', subjectId, topicId });
+  };
+
+  const handleOpenCalendarDate = (isoDate?: string) => {
+    setRoute({ view: 'calendar', focusDate: isoDate });
+  };
+
+  const selectedSubject =
+    route.view === 'subject-detail' || route.view === 'sprint'
+      ? subjects.find((s) => s.id === route.subjectId) ?? null
+      : null;
+
+  const selectedNotebook =
+    route.view === 'whiteboard'
+      ? notebooks.find((nb) => nb.id === route.notebookId) ?? null
+      : null;
+
+  const isWhiteboardOpen = route.view === 'whiteboard' && selectedNotebook !== null;
+
+  return (
+    <Layout
+      activeTab={activeTab}
+      onSelectTab={handleSelectTab}
+      theme={theme}
+      onToggleTheme={toggleTheme}
+      fullBleed={isWhiteboardOpen}
+    >
+      {isLoading ? (
+        <div className="surface-card empty-state">
+          <p className="page-subtitle">Preparando tu espacio de estudio...</p>
+        </div>
+      ) : route.view === 'whiteboard' && selectedNotebook ? (
+        <WhiteboardView
+          key={selectedNotebook.id}
+          notebook={selectedNotebook}
+          onBack={() => setRoute({ view: 'notes' })}
+          onSaveBoard={saveBoard}
+        />
+      ) : route.view === 'notes' ||
+        (route.view === 'whiteboard' && !selectedNotebook) ? (
+        <NotesPage
+          notebooks={notebooks}
+          isLoading={isNotesLoading}
+          onOpenNotebook={(notebookId) =>
+            setRoute({ view: 'whiteboard', notebookId })
+          }
+          onCreateNotebook={createNotebook}
+          onRenameNotebook={async (id, title) => {
+            await renameNotebook(id, title);
+          }}
+          onChangeNotebookColor={async (id, color) => {
+            await changeNotebookColor(id, color);
+          }}
+          onDeleteNotebook={async (id) => {
+            await deleteNotebook(id);
+          }}
+        />
+      ) : route.view === 'calendar' ? (
+        <CalendarPage
+          subjects={subjects}
+          events={calendarEvents}
+          initialSelectedDate={route.focusDate}
+          onSelectSubject={handleSelectSubject}
+          onOpenNewSubjectForDate={(isoDate) =>
+            setModalState({ open: true, mode: 'create', initialDate: isoDate })
+          }
+          onCreateEvent={async (input) => {
+            await createEvent(input);
+          }}
+          onUpdateEvent={async (eventId, input) => {
+            await updateEvent(eventId, input);
+          }}
+          onDeleteEvent={async (eventId) => {
+            await deleteEvent(eventId);
+          }}
+        />
+      ) : route.view === 'stats' ? (
+        <StatsPage
+          subjects={subjects}
+          sprintLogs={sprintLogs}
+          onSelectSubject={handleSelectSubject}
+        />
+      ) : route.view === 'sprint' && selectedSubject ? (
+        <SprintSessionPage
+          key={`${selectedSubject.id}-${route.topicId}`}
+          subject={selectedSubject}
+          sprintLogs={sprintLogs}
+          initialTopicId={route.topicId}
+          onExit={() =>
+            setRoute({ view: 'subject-detail', subjectId: selectedSubject.id })
+          }
+          onRecordSprint={async (input) => {
+            await recordSprint(input);
+          }}
+          onUpdateTopicStatus={async (subjectId, topicId, status) => {
+            await updateTopicStatus(subjectId, topicId, status);
+          }}
+        />
+      ) : route.view === 'subject-detail' && selectedSubject ? (
+        <SubjectDetailPage
+          subject={selectedSubject}
+          sprintLogs={sprintLogs}
+          onBack={() => setRoute({ view: 'dashboard' })}
+          onEditSubject={() =>
+            setModalState({ open: true, mode: 'edit', subject: selectedSubject })
+          }
+          onDeleteSubject={async (subjectId) => {
+            await deleteSubject(subjectId);
+          }}
+          onAddTopic={async (subjectId, title) => {
+            await addTopic(subjectId, title);
+          }}
+          onUpdateTopicStatus={async (subjectId, topicId, status) => {
+            await updateTopicStatus(subjectId, topicId, status);
+          }}
+          onUpdateTopicSprintsCount={async (subjectId, topicId, sprintsCount) => {
+            await updateTopicSprintsCount(subjectId, topicId, sprintsCount);
+          }}
+          onDeleteTopic={async (subjectId, topicId) => {
+            await deleteTopic(subjectId, topicId);
+          }}
+          onStartSprint={handleStartSprint}
+        />
+      ) : (
+        <DashboardPage
+          subjects={subjects}
+          sprintLogs={sprintLogs}
+          calendarEvents={calendarEvents}
+          onOpenNewSubject={() => setModalState({ open: true, mode: 'create' })}
+          onSelectSubject={handleSelectSubject}
+          onStartSprint={handleStartSprint}
+          onEditSubject={(subject) =>
+            setModalState({ open: true, mode: 'edit', subject })
+          }
+          onToggleArchiveSubject={async (subjectId, archived) => {
+            await setSubjectArchived(subjectId, archived);
+          }}
+          onDeleteSubject={async (subjectId) => {
+            await deleteSubject(subjectId);
+          }}
+          onOpenCalendarDate={handleOpenCalendarDate}
+        />
+      )}
+
+      {modalState.open && (
+        <SubjectModal
+          mode={modalState.mode}
+          initialDate={
+            modalState.mode === 'create' ? modalState.initialDate : undefined
+          }
+          initialSubject={modalState.mode === 'edit' ? modalState.subject : undefined}
+          onClose={() => setModalState({ open: false })}
+          onSubmit={async ({ name, examDate, blockConfig, newTopicTitles }) => {
+            if (modalState.mode === 'create') {
+              await createSubject({
+                name,
+                examDate,
+                blockConfig,
+                topicTitles: newTopicTitles,
+              });
+            } else {
+              const target = modalState.subject;
+              await updateSubject(target.id, {
+                name,
+                examDate,
+                blockConfig,
+              });
+              for (const title of newTopicTitles) {
+                await addTopic(target.id, title);
+              }
+            }
+          }}
+        />
+      )}
+    </Layout>
+  );
+}
+
+export default App;

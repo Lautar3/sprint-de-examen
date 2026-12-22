@@ -1,0 +1,90 @@
+:root {
+  /* Tema Claro — Pradera soleada y pergamino (cero blanco/negro puro) */
+  --bg-primary: #F2EADF;
+  --bg-surface: #FBF8F1;
+  --bg-surface-alt: #E7DEC9;
+  --bg-surface-hover: #DDD2BA;
+  --border-subtle: rgba(92, 74, 56, 0.08);
+  --text-primary: #3A2E25;
+  --text-secondary: #756555;
+  --accent-primary: #567D46;
+  --accent-soft: #DFEAD7;
+  --text-on-accent: #FBF8F1;
+  --warm-honey: #D89A3C;
+  --warm-honey-soft: #F3E4C6;
+  --status-todo: #C86D57;
+  --status-review: #D89A3C;
+  --status-done: #567D46;
+
+  /* Tonos derivados suaves (planos, sin borde) */
+  --accent-hover: #496B3B;
+  --status-todo-soft: #F1DCD5;
+  --status-review-soft: var(--warm-honey-soft);
+  --status-done-soft: var(--accent-soft);
+  --overlay-bg: rgba(58, 46, 37, 0.36);
+  --shadow-subtle: 0 10px 28px rgba(58, 46, 37, 0.09);
+
+  /* Escala Heatmap Verde Hoja (Claro) */
+  --heatmap-0: var(--bg-surface-alt);
+  --heatmap-1: #C8DBBC;
+  --heatmap-2: #A2C290;
+  --heatmap-3: #7BA267;
+  --heatmap-4: var(--accent-primary);
+
+  /* Tipografía */
+  --font-sans: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Radios suaves */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --sidebar-width-expanded: 240px;
+  --sidebar-width-collapsed: 72px;
+  --space-page-desktop: 24px;
+  --space-page-mobile: 16px;
+
+  /* Transiciones */
+  --transition: 200ms ease;
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  /* Tema Oscuro — Cabaña cálida de noche */
+  --bg-primary: #1C1815;
+  --bg-surface: #26211D;
+  --bg-surface-alt: #322B25;
+  --bg-surface-hover: #3D352E;
+  --border-subtle: rgba(239, 230, 216, 0.07);
+  --text-primary: #EFE6D8;
+  --text-secondary: #A69686;
+  --accent-primary: #79A665;
+  --accent-soft: #2A3825;
+  --text-on-accent: #1C1815;
+  --warm-honey: #E3AA52;
+  --warm-honey-soft: #3A2F1F;
+  --status-todo: #D8836E;
+  --status-review: #E3AA52;
+  --status-done: #79A665;
+
+  /* Tonos derivados suaves (Oscuro) */
+  --accent-hover: #89B675;
+  --status-todo-soft: #3B2621;
+  --status-review-soft: var(--warm-honey-soft);
+  --status-done-soft: var(--accent-soft);
+  --overlay-bg: rgba(16, 13, 11, 0.66);
+  --shadow-subtle: 0 12px 30px rgba(12, 10, 8, 0.42);
+
+  /* Escala Heatmap Verde Bosque (Oscuro) */
+  --heatmap-0: var(--bg-surface-alt);
+  --heatmap-1: #2F3F2A;
+  --heatmap-2: #445D3B;
+  --heatmap-3: #5D814F;
+  --heatmap-4: var(--accent-primary);
+
+  color-scheme: dark;
+}
