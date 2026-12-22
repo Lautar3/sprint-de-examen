@@ -33,7 +33,7 @@ interface SubjectRow {
 interface SprintLogRow {
   id: string;
   user_id: string;
-  subject_id: string;
+  subject_id: string | null;
   topic_id: string;
   minutes: number | string;
   completed_at: string;
@@ -81,7 +81,7 @@ function mapSprintLogRow(row: SprintLogRow): SprintLog {
   const numericMinutes = Number(row.minutes) || 0;
   return {
     id: row.id,
-    subjectId: row.subject_id,
+    subjectId: row.subject_id ?? '',
     topicId: row.topic_id,
     minutes: Number(numericMinutes.toFixed(2)),
     seconds: Math.max(0, Math.round(numericMinutes * 60)),
@@ -794,18 +794,29 @@ export const examService = {
 
   async deleteSubject(subjectId: string, userId?: string | null): Promise<void> {
     if (userId && supabase) {
-      const { error } = await supabase
+      const { error: logsError } = await supabase
+        .from('sprint_logs')
+        .delete()
+        .eq('subject_id', subjectId)
+        .eq('user_id', userId);
+
+      if (logsError) throw logsError;
+
+      const { error: subjectError } = await supabase
         .from('subjects')
         .delete()
         .eq('id', subjectId)
         .eq('user_id', userId);
 
-      if (error) throw error;
+      if (subjectError) throw subjectError;
       return;
     }
 
     const subjects = readSubjectsRaw();
     writeSubjectsRaw(subjects.filter((s) => s.id !== subjectId));
+
+    const logs = readLogsRaw();
+    writeLogsRaw(logs.filter((log) => log.subjectId !== subjectId));
   },
 
   async setSubjectArchived(

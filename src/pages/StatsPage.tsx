@@ -31,21 +31,24 @@ export function StatsPage({
   sprintLogs,
   onSelectSubject,
 }: StatsPageProps) {
+  // Filter out orphan logs whose subject_id is null or not linked to any existing (active or archived) subject
+  const validSprintLogs = useMemo(() => {
+    const existingSubjectIds = new Set(subjects.map((s) => s.id));
+    return sprintLogs.filter(
+      (log) => Boolean(log.subjectId) && existingSubjectIds.has(log.subjectId)
+    );
+  }, [subjects, sprintLogs]);
+
   const analytics = useMemo(() => {
-    const totalSeconds = sprintLogs.reduce(
+    const totalSeconds = validSprintLogs.reduce(
       (sum, log) => sum + getLogDurationSeconds(log),
       0
     );
 
-    const activeSubjectIds = new Set(subjects.map((s) => s.id));
-    const activeTopicsSprints = subjects.reduce(
+    const totalSprints = subjects.reduce(
       (sum, s) => sum + s.topics.reduce((tSum, t) => tSum + t.sprintsCount, 0),
       0
     );
-    const archivedSprints = sprintLogs.filter(
-      (log) => !activeSubjectIds.has(log.subjectId) && log.countsAsSprint !== false
-    ).length;
-    const totalSprints = activeTopicsSprints + archivedSprints;
 
     let todoCount = 0;
     let reviewCount = 0;
@@ -72,7 +75,7 @@ export function StatsPage({
     let todaySeconds = 0;
     let todaySprints = 0;
 
-    for (const log of sprintLogs) {
+    for (const log of validSprintLogs) {
       const secs = getLogDurationSeconds(log);
       secondsBySubject.set(
         log.subjectId,
@@ -111,7 +114,7 @@ export function StatsPage({
       }
     }
 
-    const streaks = computeStudyStreaks(sprintLogs);
+    const streaks = computeStudyStreaks(validSprintLogs);
     const activeDaysTotal = Math.max(1, secondsByDay.size);
     const avgSecondsPerActiveDay =
       secondsByDay.size > 0 ? Math.round(totalSeconds / activeDaysTotal) : 0;
@@ -153,7 +156,7 @@ export function StatsPage({
       todaySprints,
       subjectRows,
     };
-  }, [subjects, sprintLogs]);
+  }, [subjects, validSprintLogs]);
 
   // SVG Donut geometry (thin ring, 100x100, r=40)
   const radius = 40;
@@ -238,7 +241,7 @@ export function StatsPage({
           </div>
 
           {/* 2. Compact 60-Day Heatmap fitted cleanly to 320px rail */}
-          <ActivityHeatmap sprintLogs={sprintLogs} />
+          <ActivityHeatmap sprintLogs={validSprintLogs} />
 
           {/* 3. Global Traffic Light Donut SVG */}
           <div className="surface-card donut-card">

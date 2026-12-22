@@ -111,13 +111,21 @@ export function DashboardPage({
     0
   );
 
+  // Ignore orphan logs whose subject_id is null/missing or no longer exists (keep active + archived)
+  const validSprintLogs = useMemo(() => {
+    const existingSubjectIds = new Set(subjects.map((s) => s.id));
+    return sprintLogs.filter(
+      (log) => Boolean(log.subjectId) && existingSubjectIds.has(log.subjectId)
+    );
+  }, [subjects, sprintLogs]);
+
   // Widget 1: Today's focus KPIs + streak
   const todayStats = useMemo(() => {
     const todayKey = toDayKey(new Date());
     let todaySeconds = 0;
     let todaySprints = 0;
 
-    for (const log of sprintLogs) {
+    for (const log of validSprintLogs) {
       const d = new Date(log.completedAt);
       if (Number.isNaN(d.getTime())) continue;
       if (toDayKey(d) === todayKey) {
@@ -126,9 +134,9 @@ export function DashboardPage({
       }
     }
 
-    const streaks = computeStudyStreaks(sprintLogs);
+    const streaks = computeStudyStreaks(validSprintLogs);
     return { todaySeconds, todaySprints, currentStreak: streaks.currentStreak };
-  }, [sprintLogs]);
+  }, [validSprintLogs]);
 
   // Widget 2: Next suggested sprint (soonest active exam with pending topics)
   const suggestedSprint = useMemo(() => {
@@ -580,7 +588,7 @@ export function DashboardPage({
       {subjectToDelete && (
         <ConfirmModal
           title="¿Eliminar esta materia?"
-          description={`Se borrará "${subjectToDelete.name}" junto con su lista de temas. Los sprints ya registrados se conservarán en tus estadísticas.`}
+          description={`Se borrará "${subjectToDelete.name}" junto con sus temas y sus sprints registrados. Si querés conservar sus estadísticas, podés archivarla en lugar de eliminarla.`}
           confirmLabel="Sí, eliminar"
           onConfirm={() => void handleConfirmDelete()}
           onCancel={() => setSubjectToDelete(null)}

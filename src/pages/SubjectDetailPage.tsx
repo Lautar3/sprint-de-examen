@@ -431,7 +431,7 @@ export function SubjectDetailPage({
       {showDeleteConfirm && (
         <ConfirmModal
           title="¿Eliminar esta materia?"
-          description={`Se borrará "${subject.name}" junto con su lista de temas. Los sprints ya registrados se conservarán en tus estadísticas.`}
+          description={`Se borrará "${subject.name}" junto con sus temas y sus sprints registrados. Si querés conservar sus estadísticas, podés archivarla en lugar de eliminarla.`}
           confirmLabel="Sí, eliminar"
           onConfirm={() => void handleConfirmDelete()}
           onCancel={() => setShowDeleteConfirm(false)}

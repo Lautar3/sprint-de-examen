@@ -108,6 +108,7 @@ export function useExamData({ userId, enabled }: UseExamDataOptions) {
     async (subjectId: string) => {
       await examService.deleteSubject(subjectId, userId);
       setSubjects((prev) => prev.filter((s) => s.id !== subjectId));
+      setSprintLogs((prev) => prev.filter((log) => log.subjectId !== subjectId));
     },
     [userId]
   );
