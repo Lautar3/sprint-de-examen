@@ -17,6 +17,6 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 
 if (!isSupabaseConfigured) {
   console.warn(
-    '[Sprint de Examen] Variables VITE_SUPABASE_URL y/o VITE_SUPABASE_ANON_KEY no definidas. La app funcionará únicamente en modo local.'
+    '[Brotea] Variables VITE_SUPABASE_URL y/o VITE_SUPABASE_ANON_KEY no definidas. La app funcionará únicamente en modo local.'
   );
 }

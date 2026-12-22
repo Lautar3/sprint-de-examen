@@ -210,7 +210,7 @@ export function Layout({
               <span className="brand-icon" aria-hidden="true">
                 <Sprout size={17} strokeWidth={1.75} />
               </span>
-              <span className="brand-title">Sprint de Examen</span>
+              <span className="brand-title">Brotea</span>
             </button>
           )}
         </div>
@@ -347,7 +347,7 @@ export function Layout({
           <span className="brand-icon" aria-hidden="true">
             <Sprout size={18} strokeWidth={1.75} />
           </span>
-          <span className="brand-title">Sprint de Examen</span>
+          <span className="brand-title">Brotea</span>
         </button>
 
         <div className="mobile-header-actions">

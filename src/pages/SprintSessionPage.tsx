@@ -113,12 +113,12 @@ export function SprintSessionPage({
       const phaseText = timer.phase === 'focus' ? 'Foco' : 'Descanso';
       document.title = `${formatTimerDisplay(
         timer.secondsLeft
-      )} · ${phaseText} — Sprint de Examen`;
+      )} · ${phaseText} — Brotea`;
     } else {
-      document.title = 'Sprint de Examen';
+      document.title = 'Brotea';
     }
     return () => {
-      document.title = 'Sprint de Examen';
+      document.title = 'Brotea';
     };
   }, [timer.isRunning, timer.secondsLeft, timer.phase]);
 

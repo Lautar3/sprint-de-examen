@@ -89,7 +89,7 @@ export function App() {
           <div className="auth-brand-badge" aria-hidden="true">
             <Sprout size={30} strokeWidth={1.85} />
           </div>
-          <h1 className="auth-title">Sprint de Examen</h1>
+          <h1 className="auth-title">Brotea</h1>
           <p className="auth-subtitle">Preparando tu espacio de estudio...</p>
         </main>
       </div>

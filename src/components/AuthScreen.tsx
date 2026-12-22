@@ -148,7 +148,7 @@ export function AuthScreen({ theme, onToggleTheme }: AuthScreenProps) {
         </div>
 
         <h1 id="auth-title" className="auth-title">
-          Sprint de Examen
+          Brotea
         </h1>
 
         <p className="auth-subtitle">
