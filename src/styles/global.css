@@ -73,8 +73,8 @@ select:focus-visible {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background-color: var(--text-primary);
-  opacity: 0.045;
+  background-color: #5f6f54;
+  opacity: 0.105;
   -webkit-mask-image: url('/patterns/nature-tile.svg');
   mask-image: url('/patterns/nature-tile.svg');
   -webkit-mask-repeat: repeat;
@@ -85,6 +85,7 @@ select:focus-visible {
 }
 
 [data-theme='dark'] .bg-nature-pattern {
+  background-color: var(--text-primary);
   opacity: 0.04;
 }
 
