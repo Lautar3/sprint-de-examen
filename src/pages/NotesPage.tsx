@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import {
   Clock,
+  FileText,
   Layers,
   MoreVertical,
   NotebookPen,
@@ -210,7 +211,10 @@ export function NotesPage({
       ) : (
         <div className="notebooks-grid">
           {notebooks.map((nb) => {
-            const count = nb.elements.length;
+            const pdfPageCount = nb.elements.filter(
+              (el) => el.type === 'image' && el.locked
+            ).length;
+            const annotationCount = nb.elements.length - pdfPageCount;
             const colorToken = resolveBroteaColor(nb.color);
             return (
               <article
@@ -246,11 +250,28 @@ export function NotesPage({
 
                 <div className="notebook-card-meta">
                   <span className="notebook-meta-item">
-                    <Layers size={13} strokeWidth={1.75} />
-                    <span>
-                      <span className="mono-num">{count}</span>{' '}
-                      {count === 1 ? 'elemento' : 'elementos'}
-                    </span>
+                    {pdfPageCount > 0 ? (
+                      <>
+                        <span className="notebook-pdf-badge">
+                          <FileText size={11.5} strokeWidth={2} />
+                          <span>PDF · {pdfPageCount}p</span>
+                        </span>
+                        {annotationCount > 0 && (
+                          <span>
+                            <span className="mono-num">{annotationCount}</span>{' '}
+                            {annotationCount === 1 ? 'nota' : 'notas'}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Layers size={13} strokeWidth={1.75} />
+                        <span>
+                          <span className="mono-num">{annotationCount}</span>{' '}
+                          {annotationCount === 1 ? 'elemento' : 'elementos'}
+                        </span>
+                      </>
+                    )}
                   </span>
 
                   <span className="notebook-meta-item">
@@ -282,14 +303,14 @@ export function NotesPage({
               : undefined
           }
           onClose={() => setModal({ open: false })}
-          onSubmit={async ({ title, color }) => {
+          onSubmit={async (payload) => {
             if (modal.mode === 'create') {
-              const created = await onCreateNotebook({ title, color });
+              const created = await onCreateNotebook(payload);
               onOpenNotebook(created.id);
             } else if (modal.mode === 'rename') {
-              await onRenameNotebook(modal.notebook.id, title);
+              await onRenameNotebook(modal.notebook.id, payload.title);
             } else {
-              await onChangeNotebookColor(modal.notebook.id, color);
+              await onChangeNotebookColor(modal.notebook.id, payload.color);
             }
           }}
         />

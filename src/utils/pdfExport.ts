@@ -59,7 +59,7 @@ export function sanitizePdfFilename(title: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return `${normalized || 'Cuaderno-Sprint-de-Examen'}.pdf`;
+  return `${normalized || 'Cuaderno-Brotea'}.pdf`;
 }
 
 function getHexLuminance(color: string): number {
@@ -285,9 +285,19 @@ function renderRegionToDataUrl(params: {
   ctx.save();
   ctx.translate(-params.regionX, -params.regionY);
 
-  // 3. Images & Sticky Notes (HTML layer order)
+  // 3a. Locked PDF background pages first (crisp full-page fit, no corner clipping)
   for (const el of params.elements) {
-    if (el.type === 'image') {
+    if (el.type === 'image' && el.locked) {
+      const img = params.loadedImages.get(el.id);
+      if (img) {
+        ctx.drawImage(img, el.x, el.y, el.width, el.height);
+      }
+    }
+  }
+
+  // 3b. User Images & Sticky Notes (HTML layer order above PDF pages)
+  for (const el of params.elements) {
+    if (el.type === 'image' && !el.locked) {
       const img = params.loadedImages.get(el.id);
       if (img) {
         ctx.save();

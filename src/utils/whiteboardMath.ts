@@ -207,6 +207,10 @@ export function elementIntersectsEraser(
   cy: number,
   radius: number
 ): boolean {
+  if (el.type === 'image' && el.locked) {
+    return false;
+  }
+
   if (el.type === 'stroke') {
     return strokeIntersectsCircle(el, cx, cy, radius);
   }
@@ -332,6 +336,10 @@ export function hitTestElements(
 
   for (let i = elements.length - 1; i >= 0; i--) {
     const el = elements[i];
+
+    if (el.type === 'image' && el.locked) {
+      continue;
+    }
 
     if (el.type === 'sticky' || el.type === 'image') {
       if (

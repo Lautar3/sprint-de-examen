@@ -302,6 +302,12 @@ export const notesService = {
   ): Promise<Notebook> {
     const now = new Date().toISOString();
     const title = input.title.trim() || 'Cuaderno sin título';
+    const layoutMode: BoardLayoutMode = input.initialLayoutMode ?? 'free';
+    const pageCount = Math.max(1, Math.floor(input.initialPageCount ?? 1));
+    const boardTheme: BoardTheme = input.initialBoardTheme ?? 'cozy-light';
+    const elements = Array.isArray(input.initialElements)
+      ? input.initialElements
+      : [];
 
     if (userId && supabase) {
       const { data, error } = await supabase
@@ -311,10 +317,10 @@ export const notesService = {
           user_id: userId,
           title,
           color: input.color,
-          board_theme: 'cozy-light',
-          layout_mode: 'free',
-          page_count: 1,
-          elements: [],
+          board_theme: boardTheme,
+          layout_mode: layoutMode,
+          page_count: pageCount,
+          elements,
           updated_at: now,
         })
         .select(NOTEBOOK_COLUMNS)
@@ -329,13 +335,13 @@ export const notesService = {
       id: generateLocalId('nb'),
       title,
       color: input.color,
-      boardTheme: 'cozy-light',
-      layoutMode: 'free',
-      pageCount: 1,
+      boardTheme,
+      layoutMode,
+      pageCount,
       panX: 0,
       panY: 0,
       zoom: 1,
-      elements: [],
+      elements,
       createdAt: now,
       updatedAt: now,
     };

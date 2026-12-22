@@ -72,6 +72,9 @@ export interface ImageElement {
   height: number;
   aspectRatio: number;
   dataUrl: string;
+  /** Locked background elements (e.g. attached PDF pages) cannot be dragged or erased */
+  locked?: boolean;
+  pdfPageIndex?: number;
 }
 
 export type BoardElement =
@@ -98,4 +101,8 @@ export interface Notebook {
 export interface CreateNotebookInput {
   title: string;
   color: NotebookColor;
+  initialLayoutMode?: BoardLayoutMode;
+  initialPageCount?: number;
+  initialElements?: BoardElement[];
+  initialBoardTheme?: BoardTheme;
 }

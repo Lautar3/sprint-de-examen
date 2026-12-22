@@ -1,7 +1,24 @@
-import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import {
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
+import { FileText, FileUp, Loader2, X } from 'lucide-react';
 import { resolveBroteaColorId } from '../constants/palette';
-import type { Notebook, NotebookColor } from '../types/notes';
+import type {
+  CreateNotebookInput,
+  Notebook,
+  NotebookColor,
+} from '../types/notes';
+import {
+  extractSuggestedTitleFromPdf,
+  formatFileSizeLabel,
+  MAX_PDF_IMPORT_PAGES,
+  renderPdfFileToBoardElements,
+  validatePdfFile,
+} from '../utils/pdfImport';
 import { ColorPicker } from './ColorPicker';
 import { ModalPortal } from './ModalPortal';
 
@@ -9,7 +26,7 @@ interface NotebookModalProps {
   mode: 'create' | 'rename' | 'color';
   initialNotebook?: Notebook;
   onClose: () => void;
-  onSubmit: (data: { title: string; color: NotebookColor }) => Promise<void> | void;
+  onSubmit: (data: CreateNotebookInput) => Promise<void> | void;
 }
 
 export function NotebookModal({
@@ -22,8 +39,43 @@ export function NotebookModal({
   const [color, setColor] = useState<NotebookColor>(
     resolveBroteaColorId(initialNotebook?.color)
   );
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSelectPdfFile = (file: File | undefined) => {
+    if (!file) return;
+    const validationErr = validatePdfFile(file);
+    if (validationErr) {
+      setError(validationErr);
+      return;
+    }
+    setError(null);
+    setPdfFile(file);
+    if (!title.trim()) {
+      const suggested = extractSuggestedTitleFromPdf(file.name);
+      if (suggested) setTitle(suggested);
+    }
+  };
+
+  const handlePdfInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    handleSelectPdfFile(e.target.files?.[0]);
+    e.target.value = '';
+  };
+
+  const handlePdfDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingPdf(false);
+    const file = e.dataTransfer.files?.[0];
+    handleSelectPdfFile(file);
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,14 +88,35 @@ export function NotebookModal({
     setError(null);
     setIsSubmitting(true);
     try {
-      await onSubmit({
+      let payload: CreateNotebookInput = {
         title: cleanTitle || initialNotebook?.title || 'Cuaderno',
         color,
-      });
+      };
+
+      if (mode === 'create' && pdfFile) {
+        const imported = await renderPdfFileToBoardElements(
+          pdfFile,
+          (current, total) => setPdfProgress({ current, total })
+        );
+        payload = {
+          ...payload,
+          initialLayoutMode: 'paged',
+          initialPageCount: imported.pageCount,
+          initialElements: imported.elements,
+          initialBoardTheme: 'classic-light',
+        };
+      }
+
+      await onSubmit(payload);
       onClose();
-    } catch {
-      setError('No se pudo guardar el cuaderno.');
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo guardar el cuaderno.';
+      setError(msg);
     } finally {
+      setPdfProgress(null);
       setIsSubmitting(false);
     }
   };
@@ -58,7 +131,9 @@ export function NotebookModal({
   return (
     <ModalPortal
       ariaLabelledBy="notebook-modal-title"
-      onClose={onClose}
+      onClose={isSubmitting ? undefined : onClose}
+      closeOnBackdrop={!isSubmitting}
+      closeOnEscape={!isSubmitting}
       maxWidth={480}
     >
       <div className="modal-header">
@@ -68,7 +143,7 @@ export function NotebookModal({
           </h2>
           <p className="modal-subtitle">
             {mode === 'create'
-              ? 'Un espacio libre para esquemas, fórmulas, post-its y apuntes.'
+              ? 'Creá un espacio libre o adjuntá un PDF para anotar, dibujar y sumar post-its encima.'
               : mode === 'rename'
               ? 'Elegí un nombre claro para encontrarlo rápido.'
               : 'Elegí un tono orgánico para identificar este cuaderno.'}
@@ -77,6 +152,7 @@ export function NotebookModal({
         <button
           type="button"
           className="btn btn-ghost btn-icon-sm"
+          disabled={isSubmitting}
           onClick={onClose}
           aria-label="Cerrar modal"
         >
@@ -98,6 +174,7 @@ export function NotebookModal({
                 placeholder="Ej. Fórmulas de Física, Resumen Unidad 3..."
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                disabled={isSubmitting}
                 autoFocus
               />
             </div>
@@ -114,11 +191,98 @@ export function NotebookModal({
             </div>
           )}
 
+          {mode === 'create' && (
+            <div className="form-field">
+              <span className="form-label">
+                Adjuntar PDF <span className="auth-field-optional">(opcional)</span>
+              </span>
+
+              <input
+                ref={pdfInputRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                style={{ display: 'none' }}
+                onChange={handlePdfInputChange}
+                disabled={isSubmitting}
+              />
+
+              {pdfFile ? (
+                <div className="pdf-upload-selected">
+                  <div className="pdf-upload-selected-left">
+                    <span className="pdf-upload-icon-badge" aria-hidden="true">
+                      <FileText size={17} strokeWidth={1.85} />
+                    </span>
+                    <div className="pdf-upload-file-meta">
+                      <span className="pdf-upload-file-name">{pdfFile.name}</span>
+                      <span className="pdf-upload-file-size">
+                        {formatFileSizeLabel(pdfFile.size)} · Se abrirá en modo Páginas (hasta{' '}
+                        {MAX_PDF_IMPORT_PAGES} págs.)
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon-sm"
+                    disabled={isSubmitting}
+                    aria-label="Quitar PDF adjunto"
+                    title="Quitar PDF"
+                    onClick={() => setPdfFile(null)}
+                  >
+                    <X size={15} strokeWidth={1.85} />
+                  </button>
+                </div>
+              ) : (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className={`pdf-upload-dropzone ${
+                    isDraggingPdf ? 'is-drag-over' : ''
+                  }`}
+                  onClick={() => pdfInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      pdfInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingPdf(true);
+                  }}
+                  onDragLeave={() => setIsDraggingPdf(false)}
+                  onDrop={handlePdfDrop}
+                >
+                  <FileUp size={20} strokeWidth={1.75} aria-hidden="true" />
+                  <span className="pdf-upload-dropzone-title">
+                    Tocá o arrastrá un archivo PDF acá
+                  </span>
+                  <span className="pdf-upload-dropzone-hint">
+                    Máx. 20 MB · Podrás escribir, resaltar, dibujar y pegar post-its encima
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {pdfProgress && (
+            <div className="pdf-upload-progress" role="status" aria-live="polite">
+              <Loader2 size={15} strokeWidth={2} className="spin-icon" />
+              <span>
+                Procesando página {pdfProgress.current} de {pdfProgress.total}...
+              </span>
+            </div>
+          )}
+
           {error && <p className="form-error">{error}</p>}
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={isSubmitting}
+            onClick={onClose}
+          >
             Cancelar
           </button>
           <button
@@ -126,7 +290,15 @@ export function NotebookModal({
             className="btn btn-primary"
             disabled={isSubmitting}
           >
-            {mode === 'create' ? 'Crear cuaderno' : 'Guardar'}
+            {isSubmitting
+              ? pdfProgress
+                ? `Importando (${pdfProgress.current}/${pdfProgress.total})...`
+                : 'Guardando...'
+              : mode === 'create'
+              ? pdfFile
+                ? 'Crear con PDF'
+                : 'Crear cuaderno'
+              : 'Guardar'}
           </button>
         </div>
       </form>

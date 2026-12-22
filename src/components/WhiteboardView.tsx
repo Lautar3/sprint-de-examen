@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { ExportPdfModal } from './ExportPdfModal';
+import { LinkifiedText } from '../utils/linkify';
 import type {
   BoardElement,
   BoardLayoutMode,
@@ -292,6 +293,40 @@ export function WhiteboardView({
   const interactionRef = useRef<ActiveInteraction | null>(null);
   const elementsRef = useRef<BoardElement[]>(elements);
   elementsRef.current = elements;
+
+  const hasLockedPdfPages = useMemo(
+    () => elements.some((el) => el.type === 'image' && el.locked),
+    [elements]
+  );
+  const hasUserAnnotations = useMemo(
+    () => elements.some((el) => !(el.type === 'image' && el.locked)),
+    [elements]
+  );
+
+  // Auto-center & fit page 1 on initial open of a paged/PDF notebook with default viewport
+  const didInitPagedViewportRef = useRef(false);
+  useEffect(() => {
+    if (didInitPagedViewportRef.current) return;
+    didInitPagedViewportRef.current = true;
+    if (
+      notebook.layoutMode === 'paged' &&
+      notebook.panX === 0 &&
+      notebook.panY === 0 &&
+      stageRef.current
+    ) {
+      const rect = stageRef.current.getBoundingClientRect();
+      if (rect.width > 0) {
+        const fitZoom = Math.min(
+          1,
+          Math.max(0.35, (rect.width - 32) / A4_PAGE_WIDTH)
+        );
+        const centeredX = Math.round((rect.width - A4_PAGE_WIDTH * fitZoom) / 2);
+        setZoom(Number(fitZoom.toFixed(2)));
+        setPanX(centeredX);
+        setPanY(92);
+      }
+    }
+  }, [notebook.layoutMode, notebook.panX, notebook.panY]);
 
   const selectedIdsRef = useRef<string[]>(selectedIds);
   selectedIdsRef.current = selectedIds;
@@ -1145,6 +1180,7 @@ export function WhiteboardView({
 
       const hitIds = new Set<string>(active.additive ? active.baseSelection : []);
       for (const el of elementsRef.current) {
+        if (el.type === 'image' && el.locked) continue;
         if (boundsIntersect(getElementBounds(el), box)) {
           hitIds.add(el.id);
         }
@@ -1260,6 +1296,14 @@ export function WhiteboardView({
       } else if (active.wasAlreadyMulti && active.clickedId && !e.shiftKey) {
         // Released without dragging (< 4px) on a specific item inside the group -> focus that item
         setSelectedIds([active.clickedId]);
+      } else if (active.clickedId && !e.shiftKey) {
+        // Released without dragging (< 4px) on a sticky note -> enter text edit mode directly
+        const clickedEl = elementsRef.current.find(
+          (el) => el.id === active.clickedId
+        );
+        if (clickedEl?.type === 'sticky') {
+          setEditingStickyId(clickedEl.id);
+        }
       }
     }
 
@@ -1325,9 +1369,12 @@ export function WhiteboardView({
 
   const handleConfirmClearBoard = () => {
     setShowClearConfirm(false);
-    if (elementsRef.current.length === 0) return;
+    const hasClearable = elementsRef.current.some(
+      (el) => !(el.type === 'image' && el.locked)
+    );
+    if (!hasClearable) return;
     pushHistory(elementsRef.current);
-    setElements([]);
+    setElements((prev) => prev.filter((el) => el.type === 'image' && el.locked));
     setSelectedIds([]);
     setEditingStickyId(null);
   };
@@ -1889,9 +1936,13 @@ export function WhiteboardView({
         <button
           type="button"
           className="wb-tool-btn is-danger"
-          disabled={elements.length === 0}
-          data-wb-tooltip="Limpiar pizarra"
-          aria-label="Limpiar pizarra"
+          disabled={!hasUserAnnotations}
+          data-wb-tooltip={
+            hasLockedPdfPages ? 'Limpiar anotaciones' : 'Limpiar pizarra'
+          }
+          aria-label={
+            hasLockedPdfPages ? 'Limpiar anotaciones' : 'Limpiar pizarra'
+          }
           onClick={() => setShowClearConfirm(true)}
         >
           <Trash2 size={17} strokeWidth={1.75} style={{ opacity: 0.72 }} />
@@ -1987,9 +2038,34 @@ export function WhiteboardView({
             </>
           )}
 
-          {/* HTML Layer: Images & Post-its */}
+          {/* Locked PDF Background Pages Layer (always beneath annotations & post-its) */}
           {elements.map((el) => {
-            if (el.type === 'image') {
+            if (el.type === 'image' && el.locked) {
+              return (
+                <div
+                  key={el.id}
+                  className="wb-pdf-page-image"
+                  style={{
+                    left: el.x,
+                    top: el.y,
+                    width: el.width,
+                    height: el.height,
+                  }}
+                >
+                  <img
+                    src={el.dataUrl}
+                    alt={`Página ${(el.pdfPageIndex ?? 0) + 1} del PDF`}
+                    draggable={false}
+                  />
+                </div>
+              );
+            }
+            return null;
+          })}
+
+          {/* HTML Layer: User Images & Post-its (above PDF pages) */}
+          {elements.map((el) => {
+            if (el.type === 'image' && !el.locked) {
               return (
                 <div
                   key={el.id}
@@ -2033,11 +2109,12 @@ export function WhiteboardView({
                       className="wb-sticky-textarea"
                       style={{ color: toneCfg.text }}
                       value={el.text}
-                      placeholder="Escribí tu nota..."
+                      placeholder="Escribí o pegá texto y links..."
                       autoFocus
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => e.stopPropagation()}
                       onDoubleClick={(e) => e.stopPropagation()}
+                      onBlur={() => setEditingStickyId(null)}
                       onChange={(e) =>
                         handleStickyTextChange(el.id, e.target.value)
                       }
@@ -2051,10 +2128,13 @@ export function WhiteboardView({
                   ) : (
                     <div className="wb-sticky-content">
                       {el.text ? (
-                        el.text
+                        <LinkifiedText
+                          text={el.text}
+                          disableLinks={tool === 'eraser' || spacePressed}
+                        />
                       ) : (
                         <span className="wb-sticky-placeholder">
-                          Doble clic para escribir...
+                          Tocá o hacé doble clic para escribir...
                         </span>
                       )}
                     </div>
@@ -2357,8 +2437,16 @@ export function WhiteboardView({
 
       {showClearConfirm && (
         <ConfirmModal
-          title="¿Limpiar toda la pizarra?"
-          description="Se quitarán los trazos, formas, post-its e imágenes actuales (podés deshacerlo con Ctrl + Z)."
+          title={
+            hasLockedPdfPages
+              ? '¿Limpiar tus anotaciones?'
+              : '¿Limpiar toda la pizarra?'
+          }
+          description={
+            hasLockedPdfPages
+              ? 'Se quitarán tus trazos, formas, post-its e imágenes agregadas manteniendo las páginas del PDF intactas (podés deshacerlo con Ctrl + Z).'
+              : 'Se quitarán los trazos, formas, post-its e imágenes actuales (podés deshacerlo con Ctrl + Z).'
+          }
           confirmLabel="Sí, limpiar"
           onConfirm={handleConfirmClearBoard}
           onCancel={() => setShowClearConfirm(false)}
