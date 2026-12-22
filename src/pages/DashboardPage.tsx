@@ -317,6 +317,7 @@ export function DashboardPage({
               className="segmented-control"
               role="tablist"
               aria-label="Filtrar materias"
+              data-tour="principal-filter"
             >
               <button
                 type="button"
@@ -344,6 +345,7 @@ export function DashboardPage({
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              data-tour="new-subject"
               onClick={onOpenNewSubject}
             >
               <Plus size={15} strokeWidth={1.75} />

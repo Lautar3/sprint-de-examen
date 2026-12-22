@@ -551,6 +551,7 @@ export function SchedulePage({
         <button
           type="button"
           className="btn btn-primary btn-sm"
+          data-tour="new-schedule-block"
           onClick={() =>
             setModal({
               open: true,

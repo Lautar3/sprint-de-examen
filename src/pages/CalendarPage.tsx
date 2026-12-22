@@ -330,6 +330,7 @@ export function CalendarPage({
         <button
           type="button"
           className="btn btn-primary btn-sm"
+          data-tour="calendar-action"
           onClick={() =>
             setEventModal({ open: true, mode: 'create', date: selectedDate })
           }

@@ -524,15 +524,15 @@ select:focus-visible {
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 42px;
+  height: 38px;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 12px;
+  gap: 8px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface-alt);
   color: var(--text-primary);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   transition: background-color var(--transition);
 }
@@ -540,7 +540,7 @@ select:focus-visible {
 .sidebar.is-collapsed .theme-toggle-btn {
   flex: none;
   width: 44px;
-  height: 44px;
+  height: 40px;
   padding: 0;
   justify-content: center;
 }
@@ -549,10 +549,11 @@ select:focus-visible {
   background-color: var(--bg-surface-hover);
 }
 
-.pattern-toggle-btn {
+.pattern-toggle-btn,
+.settings-toggle-btn {
   position: relative;
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface-alt);
   color: var(--text-secondary);
@@ -563,12 +564,14 @@ select:focus-visible {
   transition: background-color var(--transition), color var(--transition);
 }
 
-.sidebar.is-collapsed .pattern-toggle-btn {
+.sidebar.is-collapsed .pattern-toggle-btn,
+.sidebar.is-collapsed .settings-toggle-btn {
   width: 44px;
-  height: 44px;
+  height: 40px;
 }
 
-.pattern-toggle-btn:hover {
+.pattern-toggle-btn:hover,
+.settings-toggle-btn:hover {
   background-color: var(--bg-surface-hover);
   color: var(--text-primary);
 }
@@ -603,7 +606,8 @@ select:focus-visible {
   color: var(--accent-primary);
 }
 
-.theme-toggle-compact {
+.theme-toggle-compact,
+.settings-toggle-compact {
   width: 34px;
   height: 34px;
   padding: 0;
@@ -614,11 +618,17 @@ select:focus-visible {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background-color var(--transition);
+  transition: background-color var(--transition), color var(--transition);
 }
 
-.theme-toggle-compact:hover {
+.settings-toggle-compact {
+  color: var(--text-secondary);
+}
+
+.theme-toggle-compact:hover,
+.settings-toggle-compact:hover {
   background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 @media (max-width: 430px) {
@@ -642,13 +652,14 @@ select:focus-visible {
   }
 
   .mobile-header-actions {
-    gap: 5px;
+    gap: 4px;
   }
 
   .pattern-toggle-compact,
-  .theme-toggle-compact {
-    width: 32px;
-    height: 32px;
+  .theme-toggle-compact,
+  .settings-toggle-compact {
+    width: 31px;
+    height: 31px;
   }
 
   .mobile-profile-btn {
@@ -5173,4 +5184,371 @@ select:focus-visible {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+}
+
+/* ==========================================================================
+   Friendly Cactus Mascot Animation
+   ========================================================================== */
+
+.cactus-mascot {
+  display: block;
+  flex-shrink: 0;
+  transform-origin: center bottom;
+  animation: cactusFloat 3.6s ease-in-out infinite;
+}
+
+@keyframes cactusFloat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(1.6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cactus-mascot {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Interactive Onboarding Tour (Spotlight Overlay z-index: 110)
+   ========================================================================== */
+
+.tour-overlay-root {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  pointer-events: auto;
+}
+
+.tour-backdrop-dim {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(14, 12, 10, 0.65);
+  animation: fadeIn 180ms ease;
+}
+
+.tour-click-shield {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+
+.tour-spotlight {
+  position: fixed;
+  border-radius: 14px;
+  border: 2px solid #6b905c;
+  box-shadow: 0 0 0 4px rgba(107, 144, 92, 0.34),
+    0 0 26px rgba(107, 144, 92, 0.55),
+    0 0 0 9999px rgba(14, 12, 10, 0.65);
+  pointer-events: none;
+  transition: top 260ms ease, left 260ms ease, width 260ms ease, height 260ms ease;
+}
+
+.tour-card-wrap {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px
+    max(16px, env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+}
+
+.tour-card-wrap.is-mobile-above-bottom {
+  align-items: center;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+.tour-card-wrap.is-mobile-below-top {
+  align-items: center;
+  padding-top: calc(76px + env(safe-area-inset-top, 0px));
+}
+
+@media (min-width: 768px) {
+  .tour-card-wrap.is-desktop-offset {
+    padding-left: calc(var(--sidebar-width-expanded) + 24px);
+  }
+
+  .tour-card-wrap.is-desktop-lower {
+    padding-left: calc(var(--sidebar-width-expanded) + 24px);
+  }
+
+  .tour-card-wrap.is-desktop-upper {
+    align-items: flex-start;
+    padding-top: 48px;
+    padding-left: calc(var(--sidebar-width-expanded) + 24px);
+  }
+}
+
+.tour-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  max-height: 85vh;
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px;
+  padding: 18px 20px 18px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 18px 44px rgba(14, 12, 10, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: slideUp 200ms ease;
+}
+
+.tour-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tour-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tour-step-sep {
+  opacity: 0.55;
+}
+
+.tour-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-alt);
+  overflow: hidden;
+}
+
+.tour-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-primary);
+  transition: width 240ms ease;
+}
+
+.tour-skip-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.tour-skip-all-btn:hover {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.tour-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+@media (min-width: 480px) {
+  .tour-card-body {
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    gap: 16px;
+  }
+}
+
+.tour-mascot-wrap {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 18px;
+  background-color: var(--bg-primary);
+}
+
+.tour-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tour-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.tour-desc {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tour-actions-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tour-dont-show-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tour-dont-show-row input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Settings Modal ("Ajustes")
+   ========================================================================== */
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.settings-tour-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-primary);
+}
+
+.settings-tour-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.settings-item-desc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settings-theme-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.settings-theme-card:hover {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-primary);
+}
+
+.settings-theme-card.is-selected {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.settings-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-primary);
+}
+
+.settings-account-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-account-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }

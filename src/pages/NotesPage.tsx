@@ -176,6 +176,7 @@ export function NotesPage({
         <button
           type="button"
           className="btn btn-primary btn-sm"
+          data-tour="new-notebook"
           onClick={() => setModal({ open: true, mode: 'create' })}
         >
           <Plus size={15} strokeWidth={1.75} />

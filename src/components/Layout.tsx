@@ -9,6 +9,7 @@ import {
   Menu,
   Moon,
   NotebookPen,
+  Settings,
   Sprout,
   Sun,
   Trees,
@@ -23,6 +24,7 @@ interface LayoutProps {
   onSelectTab: (tab: NavTab) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  onOpenSettings: () => void;
   fullBleed?: boolean;
   children: ReactNode;
 }
@@ -30,12 +32,17 @@ interface LayoutProps {
 const SIDEBAR_STORAGE_KEY = 'sprint_examen_sidebar_collapsed';
 const PATTERN_STORAGE_KEY = 'sprint_examen_bg_pattern';
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Home }[] = [
-  { id: 'dashboard', label: 'Principal', icon: Home },
-  { id: 'calendar', label: 'Calendario', icon: CalendarDays },
-  { id: 'schedule', label: 'Horario', icon: Clock },
-  { id: 'stats', label: 'Estadísticas', icon: BarChart3 },
-  { id: 'notes', label: 'Notas', icon: NotebookPen },
+const NAV_ITEMS: {
+  id: NavTab;
+  label: string;
+  tourId: string;
+  icon: typeof Home;
+}[] = [
+  { id: 'dashboard', label: 'Principal', tourId: 'principal', icon: Home },
+  { id: 'calendar', label: 'Calendario', tourId: 'calendario', icon: CalendarDays },
+  { id: 'schedule', label: 'Horario', tourId: 'horario', icon: Clock },
+  { id: 'stats', label: 'Estadísticas', tourId: 'estadisticas', icon: BarChart3 },
+  { id: 'notes', label: 'Notas', tourId: 'notas', icon: NotebookPen },
 ];
 
 function getUserDisplayInfo(user: User | null): {
@@ -93,6 +100,7 @@ export function Layout({
   onSelectTab,
   theme,
   onToggleTheme,
+  onOpenSettings,
   fullBleed = false,
   children,
 }: LayoutProps) {
@@ -218,7 +226,7 @@ export function Layout({
         </div>
 
         <nav className="sidebar-nav">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          {NAV_ITEMS.map(({ id, label, tourId, icon: Icon }) => {
             const isActive = activeTab === id;
             return (
               <button
@@ -228,6 +236,7 @@ export function Layout({
                 onClick={() => onSelectTab(id)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={label}
+                data-tour={tourId}
                 data-tooltip={isCollapsed ? label : undefined}
               >
                 <Icon size={20} strokeWidth={1.75} />
@@ -318,11 +327,11 @@ export function Layout({
             data-tooltip={isCollapsed ? themeLabel : undefined}
           >
             {isDark ? (
-              <Sun size={19} strokeWidth={1.75} />
+              <Sun size={18} strokeWidth={1.75} />
             ) : (
-              <Moon size={19} strokeWidth={1.75} />
+              <Moon size={18} strokeWidth={1.75} />
             )}
-            {!isCollapsed && <span>{themeLabel}</span>}
+            {!isCollapsed && <span>{isDark ? 'Claro' : 'Oscuro'}</span>}
           </button>
 
           <button
@@ -334,7 +343,19 @@ export function Layout({
             title="Trama de fondo"
             data-tooltip={isCollapsed ? 'Trama de fondo' : undefined}
           >
-            <Trees size={18} strokeWidth={1.75} />
+            <Trees size={17} strokeWidth={1.75} />
+          </button>
+
+          <button
+            type="button"
+            className="settings-toggle-btn"
+            onClick={onOpenSettings}
+            aria-label="Ajustes"
+            title="Ajustes"
+            data-tour="ajustes"
+            data-tooltip={isCollapsed ? 'Ajustes' : undefined}
+          >
+            <Settings size={17} strokeWidth={1.75} />
           </button>
         </div>
       </aside>
@@ -404,6 +425,17 @@ export function Layout({
               <Moon size={16} strokeWidth={1.75} />
             )}
           </button>
+
+          <button
+            type="button"
+            className="settings-toggle-compact"
+            onClick={onOpenSettings}
+            aria-label="Ajustes"
+            title="Ajustes"
+            data-tour="ajustes"
+          >
+            <Settings size={16} strokeWidth={1.75} />
+          </button>
         </div>
       </header>
 
@@ -416,7 +448,7 @@ export function Layout({
 
       {/* Mobile Fixed Bottom Navigation (< 768px) */}
       <nav className="bottom-nav" aria-label="Navegación móvil">
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        {NAV_ITEMS.map(({ id, label, tourId, icon: Icon }) => {
           const isActive = activeTab === id;
           return (
             <button
@@ -425,6 +457,7 @@ export function Layout({
               className={`bottom-nav-btn ${isActive ? 'is-active' : ''}`}
               onClick={() => onSelectTab(id)}
               aria-current={isActive ? 'page' : undefined}
+              data-tour={tourId}
             >
               <Icon size={20} strokeWidth={1.75} />
               <span>{label}</span>

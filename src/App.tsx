@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sprout } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { Layout } from './components/Layout';
+import {
+  OnboardingTour,
+  readHideTutorialPreference,
+  writeHideTutorialPreference,
+} from './components/OnboardingTour';
+import { SettingsModal } from './components/SettingsModal';
 import { SubjectModal } from './components/SubjectModal';
 import { WhiteboardView } from './components/WhiteboardView';
 import { useAuth } from './context/AuthContext';
@@ -85,12 +91,53 @@ export function App() {
 
   const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
   const [modalState, setModalState] = useState<SubjectModalState>({ open: false });
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isTourOpen, setIsTourOpen] = useState(false);
+  const [showTutorialOnStart, setShowTutorialOnStart] = useState<boolean>(
+    () => !readHideTutorialPreference()
+  );
+  const hasAutoLaunchedTourRef = useRef(false);
 
   // Reset open route & modal cleanly when switching user / guest / signing out
   useEffect(() => {
     setRoute({ view: 'dashboard' });
     setModalState({ open: false });
+    setIsSettingsOpen(false);
   }, [activeUserId, isGuest]);
+
+  // Auto-launch onboarding tour upon entering the workspace unless user opted out
+  useEffect(() => {
+    if (!isWorkspaceEnabled) {
+      hasAutoLaunchedTourRef.current = false;
+      setIsTourOpen(false);
+      return;
+    }
+
+    if (!hasAutoLaunchedTourRef.current) {
+      hasAutoLaunchedTourRef.current = true;
+      const shouldHide = readHideTutorialPreference();
+      setShowTutorialOnStart(!shouldHide);
+      if (!shouldHide) {
+        setIsTourOpen(true);
+      }
+    }
+  }, [isWorkspaceEnabled]);
+
+  const handleSelectTab = useCallback((tab: NavTab) => {
+    setRoute({ view: tab });
+  }, []);
+
+  const handleSelectSubject = useCallback((subjectId: string) => {
+    setRoute({ view: 'subject-detail', subjectId });
+  }, []);
+
+  const handleStartSprint = useCallback((subjectId: string, topicId: string) => {
+    setRoute({ view: 'sprint', subjectId, topicId });
+  }, []);
+
+  const handleOpenCalendarDate = useCallback((isoDate?: string) => {
+    setRoute({ view: 'calendar', focusDate: isoDate });
+  }, []);
 
   if (authLoading) {
     return (
@@ -122,22 +169,6 @@ export function App() {
       ? 'notes'
       : 'dashboard';
 
-  const handleSelectTab = (tab: NavTab) => {
-    setRoute({ view: tab });
-  };
-
-  const handleSelectSubject = (subjectId: string) => {
-    setRoute({ view: 'subject-detail', subjectId });
-  };
-
-  const handleStartSprint = (subjectId: string, topicId: string) => {
-    setRoute({ view: 'sprint', subjectId, topicId });
-  };
-
-  const handleOpenCalendarDate = (isoDate?: string) => {
-    setRoute({ view: 'calendar', focusDate: isoDate });
-  };
-
   const selectedSubject =
     route.view === 'subject-detail' || route.view === 'sprint'
       ? subjects.find((s) => s.id === route.subjectId) ?? null
@@ -156,6 +187,7 @@ export function App() {
       onSelectTab={handleSelectTab}
       theme={theme}
       onToggleTheme={toggleTheme}
+      onOpenSettings={() => setIsSettingsOpen(true)}
       fullBleed={isWhiteboardOpen}
     >
       {isLoading ? (
@@ -326,6 +358,27 @@ export function App() {
               }
             }
           }}
+        />
+      )}
+      {isSettingsOpen && (
+        <SettingsModal
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          showTutorialOnStart={showTutorialOnStart}
+          onToggleShowTutorialOnStart={(nextShow) => {
+            setShowTutorialOnStart(nextShow);
+            writeHideTutorialPreference(!nextShow);
+          }}
+          onStartTutorialNow={() => setIsTourOpen(true)}
+          onClose={() => setIsSettingsOpen(false)}
+        />
+      )}
+
+      {isTourOpen && (
+        <OnboardingTour
+          onSelectTab={handleSelectTab}
+          onClose={() => setIsTourOpen(false)}
+          onPreferenceChange={(hide) => setShowTutorialOnStart(!hide)}
         />
       )}
     </Layout>
