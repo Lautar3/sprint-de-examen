@@ -1,4 +1,11 @@
 import { resolveBroteaColorId } from '../constants/palette';
+import {
+  enqueueOfflineOp,
+  isNavigatorOnline,
+  isNetworkError,
+  readCachedScheduleBlocks,
+  writeCachedScheduleBlocks,
+} from '../lib/offlineStorage';
 import { supabase } from '../lib/supabase';
 import {
   SCHEDULE_END_MINUTES,
@@ -63,6 +70,22 @@ function mapScheduleRow(row: ScheduleBlockRow): ScheduleBlock {
     title: row.title,
     subtitle: row.subtitle ?? undefined,
     color: resolveBroteaColorId(row.color),
+  };
+}
+
+function blockToDbRow(
+  block: ScheduleBlock,
+  userId: string
+): Record<string, unknown> {
+  return {
+    id: block.id,
+    user_id: userId,
+    day_of_week: block.dayOfWeek,
+    start_minutes: block.startMinutes,
+    end_minutes: block.endMinutes,
+    title: block.title,
+    subtitle: block.subtitle ?? null,
+    color: block.color,
   };
 }
 
@@ -143,20 +166,35 @@ function writeBlocksRaw(blocks: ScheduleBlock[]): void {
 
 /**
  * Persistence facade for weekly schedule blocks.
- * Uses Supabase `schedule_blocks` when authenticated and localStorage in guest mode.
+ * Uses Supabase `schedule_blocks` with offline mirror cache when authenticated
+ * and localStorage in guest mode.
  */
 export const scheduleService = {
   async getBlocks(userId?: string | null): Promise<ScheduleBlock[]> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('schedule_blocks')
-        .select(SCHEDULE_COLUMNS)
-        .eq('user_id', userId)
-        .order('day_of_week', { ascending: true })
-        .order('start_minutes', { ascending: true });
+      if (!isNavigatorOnline()) {
+        return sortBlocks(readCachedScheduleBlocks(userId));
+      }
+      try {
+        const { data, error } = await supabase
+          .from('schedule_blocks')
+          .select(SCHEDULE_COLUMNS)
+          .eq('user_id', userId)
+          .order('day_of_week', { ascending: true })
+          .order('start_minutes', { ascending: true });
 
-      if (error) throw error;
-      return sortBlocks(((data ?? []) as ScheduleBlockRow[]).map(mapScheduleRow));
+        if (error) throw error;
+        const mapped = sortBlocks(
+          ((data ?? []) as ScheduleBlockRow[]).map(mapScheduleRow)
+        );
+        writeCachedScheduleBlocks(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          return sortBlocks(readCachedScheduleBlocks(userId));
+        }
+        throw err;
+      }
     }
 
     return readBlocksRaw();
@@ -172,23 +210,55 @@ export const scheduleService = {
     const end = clampMinutes(input.endMinutes);
 
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('schedule_blocks')
-        .insert({
-          id: generateUuid(),
-          user_id: userId,
-          day_of_week: input.dayOfWeek,
-          start_minutes: start,
-          end_minutes: end,
-          title: cleanTitle,
-          subtitle: cleanSubtitle ?? null,
-          color: input.color,
-        })
-        .select(SCHEDULE_COLUMNS)
-        .single();
+      const created: ScheduleBlock = {
+        id: generateUuid(),
+        dayOfWeek: input.dayOfWeek,
+        startMinutes: start,
+        endMinutes: end,
+        title: cleanTitle,
+        subtitle: cleanSubtitle,
+        color: resolveBroteaColorId(input.color),
+      };
+      const row = blockToDbRow(created, userId);
 
-      if (error) throw error;
-      return mapScheduleRow(data as ScheduleBlockRow);
+      writeCachedScheduleBlocks(
+        userId,
+        sortBlocks([...readCachedScheduleBlocks(userId), created])
+      );
+
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'schedule_blocks',
+          action: 'upsert',
+          recordId: created.id,
+          row,
+        });
+        return created;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('schedule_blocks')
+          .insert(row)
+          .select(SCHEDULE_COLUMNS)
+          .single();
+
+        if (error) throw error;
+        return mapScheduleRow(data as ScheduleBlockRow);
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'schedule_blocks',
+            action: 'upsert',
+            recordId: created.id,
+            row,
+          });
+          return created;
+        }
+        throw err;
+      }
     }
 
     const blocks = readBlocksRaw();
@@ -199,7 +269,7 @@ export const scheduleService = {
       endMinutes: end,
       title: cleanTitle,
       subtitle: cleanSubtitle,
-      color: input.color,
+      color: resolveBroteaColorId(input.color),
     };
     writeBlocksRaw([...blocks, created]);
     return created;
@@ -216,23 +286,68 @@ export const scheduleService = {
     const end = clampMinutes(input.endMinutes);
 
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('schedule_blocks')
-        .update({
-          day_of_week: input.dayOfWeek,
-          start_minutes: start,
-          end_minutes: end,
-          title: cleanTitle,
-          subtitle: cleanSubtitle ?? null,
-          color: input.color,
-        })
-        .eq('id', blockId)
-        .eq('user_id', userId)
-        .select(SCHEDULE_COLUMNS)
-        .single();
+      const updated: ScheduleBlock = {
+        id: blockId,
+        dayOfWeek: input.dayOfWeek,
+        startMinutes: start,
+        endMinutes: end,
+        title: cleanTitle,
+        subtitle: cleanSubtitle,
+        color: resolveBroteaColorId(input.color),
+      };
+      const row = blockToDbRow(updated, userId);
 
-      if (error) throw error;
-      return mapScheduleRow(data as ScheduleBlockRow);
+      writeCachedScheduleBlocks(
+        userId,
+        sortBlocks(
+          readCachedScheduleBlocks(userId).map((b) =>
+            b.id === blockId ? updated : b
+          )
+        )
+      );
+
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'schedule_blocks',
+          action: 'upsert',
+          recordId: blockId,
+          row,
+        });
+        return updated;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('schedule_blocks')
+          .update({
+            day_of_week: updated.dayOfWeek,
+            start_minutes: updated.startMinutes,
+            end_minutes: updated.endMinutes,
+            title: updated.title,
+            subtitle: updated.subtitle ?? null,
+            color: updated.color,
+          })
+          .eq('id', blockId)
+          .eq('user_id', userId)
+          .select(SCHEDULE_COLUMNS)
+          .single();
+
+        if (error) throw error;
+        return mapScheduleRow(data as ScheduleBlockRow);
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'schedule_blocks',
+            action: 'upsert',
+            recordId: blockId,
+            row,
+          });
+          return updated;
+        }
+        throw err;
+      }
     }
 
     const blocks = readBlocksRaw();
@@ -246,7 +361,7 @@ export const scheduleService = {
         endMinutes: end,
         title: cleanTitle,
         subtitle: cleanSubtitle,
-        color: input.color,
+        color: resolveBroteaColorId(input.color),
       };
       return updated;
     });
@@ -261,13 +376,41 @@ export const scheduleService = {
 
   async deleteBlock(blockId: string, userId?: string | null): Promise<void> {
     if (userId && supabase) {
-      const { error } = await supabase
-        .from('schedule_blocks')
-        .delete()
-        .eq('id', blockId)
-        .eq('user_id', userId);
+      writeCachedScheduleBlocks(
+        userId,
+        readCachedScheduleBlocks(userId).filter((b) => b.id !== blockId)
+      );
 
-      if (error) throw error;
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'schedule_blocks',
+          action: 'delete',
+          recordId: blockId,
+        });
+        return;
+      }
+
+      try {
+        const { error } = await supabase
+          .from('schedule_blocks')
+          .delete()
+          .eq('id', blockId)
+          .eq('user_id', userId);
+
+        if (error) throw error;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'schedule_blocks',
+            action: 'delete',
+            recordId: blockId,
+          });
+          return;
+        }
+        throw err;
+      }
       return;
     }
 

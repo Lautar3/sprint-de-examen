@@ -1,3 +1,12 @@
+import {
+  enqueueOfflineOp,
+  isNavigatorOnline,
+  isNetworkError,
+  readCachedSprintLogs,
+  readCachedSubjects,
+  writeCachedSprintLogs,
+  writeCachedSubjects,
+} from '../lib/offlineStorage';
 import { supabase } from '../lib/supabase';
 import type {
   BlockConfig,
@@ -603,39 +612,140 @@ function writeSubjectsRaw(subjects: Subject[]): void {
   localStorage.setItem(SUBJECTS_KEY, JSON.stringify(subjects));
 }
 
+function subjectToDbRow(subject: Subject, userId: string): Record<string, unknown> {
+  return {
+    id: subject.id,
+    user_id: userId,
+    name: subject.name,
+    exam_date: subject.examDate,
+    block_config: subject.blockConfig,
+    topics: subject.topics,
+    archived: Boolean(subject.archived),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function updateCachedSubjectsList(
+  userId: string,
+  updater: (prev: Subject[]) => Subject[]
+): Subject[] {
+  const next = updater(readCachedSubjects(userId));
+  writeCachedSubjects(userId, next);
+  return next;
+}
+
 async function fetchCloudSubject(
   subjectId: string,
   userId: string
 ): Promise<Subject | null> {
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from('subjects')
-    .select(SUBJECT_COLUMNS)
-    .eq('id', subjectId)
-    .eq('user_id', userId)
-    .maybeSingle();
+  const fromCache = () => {
+    const cached = readCachedSubjects(userId).find((s) => s.id === subjectId);
+    return cached ? normalizeSubjects([cached])[0] : null;
+  };
 
-  if (error) throw error;
-  if (!data) return null;
-  return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+  if (!supabase || !isNavigatorOnline()) {
+    return fromCache();
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('subjects')
+      .select(SUBJECT_COLUMNS)
+      .eq('id', subjectId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return fromCache();
+    return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+  } catch (err) {
+    if (isNetworkError(err)) return fromCache();
+    throw err;
+  }
+}
+
+async function persistCloudSubject(
+  subject: Subject,
+  userId: string
+): Promise<Subject> {
+  const normalized = normalizeSubjects([subject])[0];
+  updateCachedSubjectsList(userId, (prev) => {
+    const exists = prev.some((s) => s.id === normalized.id);
+    return exists
+      ? prev.map((s) => (s.id === normalized.id ? normalized : s))
+      : [...prev, normalized];
+  });
+
+  const row = subjectToDbRow(normalized, userId);
+
+  if (!supabase || !isNavigatorOnline()) {
+    enqueueOfflineOp({
+      userId,
+      table: 'subjects',
+      action: 'upsert',
+      recordId: normalized.id,
+      row,
+    });
+    return normalized;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('subjects')
+      .upsert(row, { onConflict: 'id' })
+      .select(SUBJECT_COLUMNS)
+      .single();
+
+    if (error) throw error;
+    const saved = normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+    updateCachedSubjectsList(userId, (prev) =>
+      prev.map((s) => (s.id === saved.id ? saved : s))
+    );
+    return saved;
+  } catch (err) {
+    if (isNetworkError(err)) {
+      enqueueOfflineOp({
+        userId,
+        table: 'subjects',
+        action: 'upsert',
+        recordId: normalized.id,
+        row,
+      });
+      return normalized;
+    }
+    throw err;
+  }
 }
 
 /**
- * Persistence facade supporting Supabase cloud sync for authenticated users
+ * Persistence facade supporting Supabase cloud sync with offline mirror cache
  * and localStorage fallback for guest mode.
  */
 export const examService = {
   async getSubjects(userId?: string | null): Promise<Subject[]> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('subjects')
-        .select(SUBJECT_COLUMNS)
-        .eq('user_id', userId)
-        .order('exam_date', { ascending: true });
+      if (!isNavigatorOnline()) {
+        return normalizeSubjects(readCachedSubjects(userId));
+      }
+      try {
+        const { data, error } = await supabase
+          .from('subjects')
+          .select(SUBJECT_COLUMNS)
+          .eq('user_id', userId)
+          .order('exam_date', { ascending: true });
 
-      if (error) throw error;
-      const mapped = ((data ?? []) as SubjectRow[]).map(mapSubjectRow);
-      return normalizeSubjects(mapped);
+        if (error) throw error;
+        const mapped = normalizeSubjects(
+          ((data ?? []) as SubjectRow[]).map(mapSubjectRow)
+        );
+        writeCachedSubjects(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          return normalizeSubjects(readCachedSubjects(userId));
+        }
+        throw err;
+      }
     }
 
     return readSubjectsRaw();
@@ -682,24 +792,8 @@ export const examService = {
       archived: false,
     };
 
-    if (useCloud && userId && supabase) {
-      const { data, error } = await supabase
-        .from('subjects')
-        .insert({
-          id: newSubject.id,
-          user_id: userId,
-          name: newSubject.name,
-          exam_date: newSubject.examDate,
-          block_config: newSubject.blockConfig,
-          topics: newSubject.topics,
-          archived: false,
-          updated_at: new Date().toISOString(),
-        })
-        .select(SUBJECT_COLUMNS)
-        .single();
-
-      if (error) throw error;
-      return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+    if (useCloud && userId) {
+      return persistCloudSubject(newSubject, userId);
     }
 
     const subjects = readSubjectsRaw();
@@ -711,26 +805,11 @@ export const examService = {
   async seedSampleSubjectsForUser(userId: string): Promise<Subject[]> {
     if (!supabase) return [];
     const samples = buildCloudSampleSubjects();
-    const now = new Date().toISOString();
-
-    const rows = samples.map((subject) => ({
-      id: subject.id,
-      user_id: userId,
-      name: subject.name,
-      exam_date: subject.examDate,
-      block_config: subject.blockConfig,
-      topics: subject.topics,
-      archived: false,
-      updated_at: now,
-    }));
-
-    const { data, error } = await supabase
-      .from('subjects')
-      .insert(rows)
-      .select(SUBJECT_COLUMNS);
-
-    if (error) throw error;
-    return normalizeSubjects(((data ?? []) as SubjectRow[]).map(mapSubjectRow));
+    const created: Subject[] = [];
+    for (const sample of samples) {
+      created.push(await persistCloudSubject(sample, userId));
+    }
+    return created;
   },
 
   async updateSubject(
@@ -744,26 +823,17 @@ export const examService = {
         throw new Error(`Subject not found: ${subjectId}`);
       }
 
-      const nextTopics = input.topics ?? existing.topics;
-      const { data, error } = await supabase
-        .from('subjects')
-        .update({
-          name: input.name.trim(),
-          exam_date: input.examDate,
-          block_config: {
-            focusMinutes: input.blockConfig.focusMinutes,
-            breakMinutes: input.blockConfig.breakMinutes,
-          },
-          topics: nextTopics,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', subjectId)
-        .eq('user_id', userId)
-        .select(SUBJECT_COLUMNS)
-        .single();
-
-      if (error) throw error;
-      return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+      const nextSubject: Subject = {
+        ...existing,
+        name: input.name.trim(),
+        examDate: input.examDate,
+        blockConfig: {
+          focusMinutes: input.blockConfig.focusMinutes,
+          breakMinutes: input.blockConfig.breakMinutes,
+        },
+        topics: input.topics ?? existing.topics,
+      };
+      return persistCloudSubject(nextSubject, userId);
     }
 
     const subjects = readSubjectsRaw();
@@ -794,21 +864,57 @@ export const examService = {
 
   async deleteSubject(subjectId: string, userId?: string | null): Promise<void> {
     if (userId && supabase) {
-      const { error: logsError } = await supabase
-        .from('sprint_logs')
-        .delete()
-        .eq('subject_id', subjectId)
-        .eq('user_id', userId);
+      updateCachedSubjectsList(userId, (prev) =>
+        prev.filter((s) => s.id !== subjectId)
+      );
+      writeCachedSprintLogs(
+        userId,
+        readCachedSprintLogs(userId).filter((log) => log.subjectId !== subjectId)
+      );
 
-      if (logsError) throw logsError;
+      const enqueueDeletes = () => {
+        enqueueOfflineOp({
+          userId,
+          table: 'sprint_logs',
+          action: 'delete_by_subject',
+          subjectId,
+        });
+        enqueueOfflineOp({
+          userId,
+          table: 'subjects',
+          action: 'delete',
+          recordId: subjectId,
+        });
+      };
 
-      const { error: subjectError } = await supabase
-        .from('subjects')
-        .delete()
-        .eq('id', subjectId)
-        .eq('user_id', userId);
+      if (!isNavigatorOnline()) {
+        enqueueDeletes();
+        return;
+      }
 
-      if (subjectError) throw subjectError;
+      try {
+        const { error: logsError } = await supabase
+          .from('sprint_logs')
+          .delete()
+          .eq('subject_id', subjectId)
+          .eq('user_id', userId);
+
+        if (logsError) throw logsError;
+
+        const { error: subjectError } = await supabase
+          .from('subjects')
+          .delete()
+          .eq('id', subjectId)
+          .eq('user_id', userId);
+
+        if (subjectError) throw subjectError;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueDeletes();
+          return;
+        }
+        throw err;
+      }
       return;
     }
 
@@ -825,19 +931,11 @@ export const examService = {
     userId?: string | null
   ): Promise<Subject> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('subjects')
-        .update({
-          archived,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', subjectId)
-        .eq('user_id', userId)
-        .select(SUBJECT_COLUMNS)
-        .single();
-
-      if (error) throw error;
-      return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+      const existing = await fetchCloudSubject(subjectId, userId);
+      if (!existing) {
+        throw new Error(`Subject not found: ${subjectId}`);
+      }
+      return persistCloudSubject({ ...existing, archived }, userId);
     }
 
     const subjects = readSubjectsRaw();
@@ -877,22 +975,15 @@ export const examService = {
       sprintsCount: 0,
     };
 
-    if (useCloud && userId && supabase) {
+    if (useCloud && userId) {
       const existing = await fetchCloudSubject(subjectId, userId);
       if (!existing) {
         throw new Error(`Subject not found: ${subjectId}`);
       }
-      const nextTopics = [...existing.topics, newTopic];
-      const { error } = await supabase
-        .from('subjects')
-        .update({
-          topics: nextTopics,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', subjectId)
-        .eq('user_id', userId);
-
-      if (error) throw error;
+      await persistCloudSubject(
+        { ...existing, topics: [...existing.topics, newTopic] },
+        userId
+      );
       return newTopic;
     }
 
@@ -929,19 +1020,7 @@ export const examService = {
       const nextTopics = existing.topics.map((topic) =>
         topic.id === topicId ? { ...topic, status } : topic
       );
-      const { data, error } = await supabase
-        .from('subjects')
-        .update({
-          topics: nextTopics,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', subjectId)
-        .eq('user_id', userId)
-        .select(SUBJECT_COLUMNS)
-        .single();
-
-      if (error) throw error;
-      return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+      return persistCloudSubject({ ...existing, topics: nextTopics }, userId);
     }
 
     const subjects = readSubjectsRaw();
@@ -982,19 +1061,7 @@ export const examService = {
       const nextTopics = existing.topics.map((topic) =>
         topic.id === topicId ? { ...topic, sprintsCount: safeCount } : topic
       );
-      const { data, error } = await supabase
-        .from('subjects')
-        .update({
-          topics: nextTopics,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', subjectId)
-        .eq('user_id', userId)
-        .select(SUBJECT_COLUMNS)
-        .single();
-
-      if (error) throw error;
-      return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+      return persistCloudSubject({ ...existing, topics: nextTopics }, userId);
     }
 
     const subjects = readSubjectsRaw();
@@ -1030,19 +1097,7 @@ export const examService = {
         throw new Error(`Subject not found: ${subjectId}`);
       }
       const nextTopics = existing.topics.filter((topic) => topic.id !== topicId);
-      const { data, error } = await supabase
-        .from('subjects')
-        .update({
-          topics: nextTopics,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', subjectId)
-        .eq('user_id', userId)
-        .select(SUBJECT_COLUMNS)
-        .single();
-
-      if (error) throw error;
-      return normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+      return persistCloudSubject({ ...existing, topics: nextTopics }, userId);
     }
 
     const subjects = readSubjectsRaw();
@@ -1067,14 +1122,26 @@ export const examService = {
 
   async getSprintLogs(userId?: string | null): Promise<SprintLog[]> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('sprint_logs')
-        .select(SPRINT_LOG_COLUMNS)
-        .eq('user_id', userId)
-        .order('completed_at', { ascending: false });
+      if (!isNavigatorOnline()) {
+        return readCachedSprintLogs(userId);
+      }
+      try {
+        const { data, error } = await supabase
+          .from('sprint_logs')
+          .select(SPRINT_LOG_COLUMNS)
+          .eq('user_id', userId)
+          .order('completed_at', { ascending: false });
 
-      if (error) throw error;
-      return ((data ?? []) as SprintLogRow[]).map(mapSprintLogRow);
+        if (error) throw error;
+        const mapped = ((data ?? []) as SprintLogRow[]).map(mapSprintLogRow);
+        writeCachedSprintLogs(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          return readCachedSprintLogs(userId);
+        }
+        throw err;
+      }
     }
 
     return readLogsRaw();
@@ -1094,46 +1161,72 @@ export const examService = {
         const logId = generateUuid();
         const completedAt = new Date().toISOString();
         const decimalMinutes = Number((safeSeconds / 60).toFixed(2));
+        const row = {
+          id: logId,
+          user_id: userId,
+          subject_id: input.subjectId,
+          topic_id: input.topicId,
+          minutes: decimalMinutes,
+          completed_at: completedAt,
+        };
 
-        let insertResult = await supabase
-          .from('sprint_logs')
-          .insert({
-            id: logId,
-            user_id: userId,
-            subject_id: input.subjectId,
-            topic_id: input.topicId,
-            minutes: decimalMinutes,
-            completed_at: completedAt,
-          })
-          .select(SPRINT_LOG_COLUMNS)
-          .single();
-
-        // Fallback gracefully if Postgres column `minutes` is integer instead of numeric
-        if (insertResult.error && insertResult.error.code === '22P02') {
-          const integerMinutes =
-            safeSeconds > 0 ? Math.max(1, Math.round(safeSeconds / 60)) : 0;
-          insertResult = await supabase
-            .from('sprint_logs')
-            .insert({
-              id: logId,
-              user_id: userId,
-              subject_id: input.subjectId,
-              topic_id: input.topicId,
-              minutes: integerMinutes,
-              completed_at: completedAt,
-            })
-            .select(SPRINT_LOG_COLUMNS)
-            .single();
-        }
-
-        if (insertResult.error) throw insertResult.error;
-
-        const mapped = mapSprintLogRow(insertResult.data as SprintLogRow);
         createdLog = {
-          ...mapped,
+          id: logId,
+          subjectId: input.subjectId,
+          topicId: input.topicId,
+          minutes: decimalMinutes,
           seconds: safeSeconds,
+          completedAt,
           countsAsSprint: shouldIncrementSprint,
         };
+
+        writeCachedSprintLogs(userId, [
+          createdLog,
+          ...readCachedSprintLogs(userId),
+        ]);
+
+        if (!isNavigatorOnline()) {
+          enqueueOfflineOp({
+            userId,
+            table: 'sprint_logs',
+            action: 'insert',
+            recordId: logId,
+            row,
+          });
+        } else {
+          try {
+            let insertResult = await supabase
+              .from('sprint_logs')
+              .insert(row)
+              .select(SPRINT_LOG_COLUMNS)
+              .single();
+
+            // Fallback gracefully if Postgres column `minutes` is integer instead of numeric
+            if (insertResult.error && insertResult.error.code === '22P02') {
+              const integerMinutes =
+                safeSeconds > 0 ? Math.max(1, Math.round(safeSeconds / 60)) : 0;
+              insertResult = await supabase
+                .from('sprint_logs')
+                .insert({ ...row, minutes: integerMinutes })
+                .select(SPRINT_LOG_COLUMNS)
+                .single();
+            }
+
+            if (insertResult.error) throw insertResult.error;
+          } catch (err) {
+            if (isNetworkError(err)) {
+              enqueueOfflineOp({
+                userId,
+                table: 'sprint_logs',
+                action: 'insert',
+                recordId: logId,
+                row,
+              });
+            } else {
+              throw err;
+            }
+          }
+        }
       }
 
       const existing = await fetchCloudSubject(input.subjectId, userId);
@@ -1155,19 +1248,10 @@ export const examService = {
           };
         });
 
-        const { data, error } = await supabase
-          .from('subjects')
-          .update({
-            topics: nextTopics,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', input.subjectId)
-          .eq('user_id', userId)
-          .select(SUBJECT_COLUMNS)
-          .single();
-
-        if (error) throw error;
-        updatedSubject = normalizeSubjects([mapSubjectRow(data as SubjectRow)])[0];
+        updatedSubject = await persistCloudSubject(
+          { ...existing, topics: nextTopics },
+          userId
+        );
       }
 
       return { log: createdLog, subject: updatedSubject };

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   CalendarDays,
+  Check,
   Clock,
   Home,
   LogIn,
@@ -9,15 +10,20 @@ import {
   Menu,
   Moon,
   NotebookPen,
+  RefreshCw,
   Settings,
   Sprout,
   Sun,
   Trees,
   UserRound,
+  WifiOff,
 } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { useAuth } from '../context/AuthContext';
+import type { NetworkSyncStatus } from '../hooks/useOnlineSync';
+import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { NavTab, ThemeMode } from '../types/exam';
+import { InstallBanner } from './InstallBanner';
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -25,6 +31,8 @@ interface LayoutProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
+  pwaInstall: PWAInstallState;
+  syncStatus: NetworkSyncStatus;
   fullBleed?: boolean;
   children: ReactNode;
 }
@@ -101,6 +109,8 @@ export function Layout({
   theme,
   onToggleTheme,
   onOpenSettings,
+  pwaInstall,
+  syncStatus,
   fullBleed = false,
   children,
 }: LayoutProps) {
@@ -360,6 +370,9 @@ export function Layout({
         </div>
       </aside>
 
+      {/* Mobile PWA Install Banner (top strip, mobile-only when not installed) */}
+      <InstallBanner pwaInstall={pwaInstall} />
+
       {/* Mobile Compact Header (< 768px) */}
       <header className="mobile-header">
         <button
@@ -441,6 +454,32 @@ export function Layout({
 
       {/* Main Content Area */}
       <main className={`main-content ${fullBleed ? 'is-full-bleed' : ''}`}>
+        {syncStatus !== 'online' && (
+          <div
+            className={`network-status-wrap ${fullBleed ? 'is-floating' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span className={`network-status-pill is-${syncStatus}`}>
+              {syncStatus === 'offline' ? (
+                <>
+                  <WifiOff size={13} strokeWidth={2} />
+                  <span>Sin conexión · Guardado local</span>
+                </>
+              ) : syncStatus === 'syncing' ? (
+                <>
+                  <RefreshCw size={13} strokeWidth={2} className="spin-icon" />
+                  <span>Sincronizando...</span>
+                </>
+              ) : (
+                <>
+                  <Check size={13} strokeWidth={2.2} />
+                  <span>Sincronizado</span>
+                </>
+              )}
+            </span>
+          </div>
+        )}
         <div className={`content-container ${fullBleed ? 'is-full-bleed' : ''}`}>
           {children}
         </div>

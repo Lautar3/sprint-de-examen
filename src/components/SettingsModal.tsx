@@ -1,5 +1,18 @@
-import { LogIn, LogOut, Moon, Play, Sun, UserRound, X } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Download,
+  LogIn,
+  LogOut,
+  Moon,
+  Play,
+  Share,
+  Smartphone,
+  Sun,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { ThemeMode } from '../types/exam';
 import { CactusMascot } from './CactusMascot';
 import { ModalPortal } from './ModalPortal';
@@ -10,6 +23,7 @@ interface SettingsModalProps {
   showTutorialOnStart: boolean;
   onToggleShowTutorialOnStart: (nextShow: boolean) => void;
   onStartTutorialNow: () => void;
+  pwaInstall: PWAInstallState;
   onClose: () => void;
 }
 
@@ -19,9 +33,11 @@ export function SettingsModal({
   showTutorialOnStart,
   onToggleShowTutorialOnStart,
   onStartTutorialNow,
+  pwaInstall,
   onClose,
 }: SettingsModalProps) {
   const { user, isGuest, signOut, isSupabaseConfigured } = useAuth();
+  const [showInstallHint, setShowInstallHint] = useState(false);
   const isDark = theme === 'dark';
 
   const meta = user?.user_metadata as Record<string, unknown> | undefined;
@@ -156,7 +172,67 @@ export function SettingsModal({
           </div>
         </section>
 
-        {/* 3. Cuenta conectada */}
+        {/* 3. Instalar aplicación (si todavía no está instalada como PWA) */}
+        {!pwaInstall.isInstalled && (
+          <section
+            className="settings-section"
+            aria-labelledby="settings-install-heading"
+          >
+            <div className="settings-section-head">
+              <h3 id="settings-install-heading" className="settings-section-title">
+                Aplicación
+              </h3>
+            </div>
+
+            <div className="settings-account-card">
+              <div className="settings-account-left">
+                <span
+                  className="sidebar-profile-avatar-fallback"
+                  aria-hidden="true"
+                >
+                  <Smartphone size={16} strokeWidth={1.85} />
+                </span>
+                <div className="settings-account-info">
+                  <span className="settings-item-title">Instalar aplicación</span>
+                  <span className="settings-item-desc">
+                    Usá Brotea desde tu pantalla de inicio incluso sin conexión.
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  if (pwaInstall.canPromptNatively) {
+                    const outcome = await pwaInstall.promptInstall();
+                    if (outcome === 'unavailable') {
+                      setShowInstallHint(true);
+                    }
+                  } else {
+                    setShowInstallHint((prev) => !prev);
+                  }
+                }}
+              >
+                <Download size={14} strokeWidth={2} />
+                <span>Instalar</span>
+              </button>
+            </div>
+
+            {showInstallHint && (
+              <div className="settings-install-hint" role="status">
+                <Share size={14} strokeWidth={2} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  {pwaInstall.isIOS
+                    ? "En Safari, tocá el botón Compartir y elegí 'Agregar a inicio'."
+                    : "Desde el menú de tu navegador (⋮), elegí 'Instalar aplicación' o 'Agregar a pantalla principal'."}
+                </span>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 4. Cuenta conectada */}
         <section className="settings-section" aria-labelledby="settings-account-heading">
           <div className="settings-section-head">
             <h3 id="settings-account-heading" className="settings-section-title">

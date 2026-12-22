@@ -8,6 +8,14 @@ import {
   type ReactNode,
 } from 'react';
 import type { User } from '@supabase/supabase-js';
+import {
+  clearCachedUser,
+  clearUserOfflineData,
+  isNavigatorOnline,
+  isNetworkError,
+  readCachedUser,
+  saveCachedUser,
+} from '../lib/offlineStorage';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const GUEST_STORAGE_KEY = 'sprint_examen_guest_mode';
@@ -150,6 +158,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let isMounted = true;
+    const cachedUser = readCachedUser();
+
+    // If launching offline with a cached user, enter the workspace immediately without redirecting to AuthScreen
+    if (!isNavigatorOnline() && cachedUser) {
+      setUser(cachedUser);
+      setIsGuest(false);
+      writeStoredGuest(false);
+      setLoading(false);
+    }
 
     supabase.auth
       .getSession()
@@ -157,31 +174,62 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!isMounted) return;
         if (error) {
           console.error('[Auth] Error obteniendo sesión inicial:', error.message);
+          if (isNetworkError(error) && cachedUser) {
+            setUser(cachedUser);
+            setIsGuest(false);
+            writeStoredGuest(false);
+            setLoading(false);
+            return;
+          }
         }
         const sessionUser = data.session?.user ?? null;
-        setUser(sessionUser);
         if (sessionUser) {
+          saveCachedUser(sessionUser);
+          setUser(sessionUser);
           setIsGuest(false);
           writeStoredGuest(false);
+        } else if (!isNavigatorOnline() && cachedUser) {
+          setUser(cachedUser);
+          setIsGuest(false);
+          writeStoredGuest(false);
+        } else {
+          clearCachedUser();
+          setUser(null);
         }
         setLoading(false);
       })
       .catch((err) => {
         if (!isMounted) return;
         console.error('[Auth] Error inesperado obteniendo sesión:', err);
+        if (cachedUser) {
+          setUser(cachedUser);
+          setIsGuest(false);
+          writeStoredGuest(false);
+        }
         setLoading(false);
       });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isMounted) return;
       const nextUser = session?.user ?? null;
-      setUser(nextUser);
-      setAuthError(null);
       if (nextUser) {
+        saveCachedUser(nextUser);
+        setUser(nextUser);
+        setAuthError(null);
         setIsGuest(false);
         writeStoredGuest(false);
+      } else if (event === 'SIGNED_OUT') {
+        clearCachedUser();
+        setUser(null);
+      } else if (!isNavigatorOnline()) {
+        const offlineUser = readCachedUser();
+        if (offlineUser) {
+          setUser(offlineUser);
+        }
+      } else {
+        setUser(null);
       }
       setLoading(false);
     });
@@ -370,7 +418,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsGuest(false);
     writeStoredGuest(false);
 
-    if (supabase) {
+    const currentUserId = user?.id ?? readCachedUser()?.id ?? null;
+    await clearUserOfflineData(currentUserId);
+
+    if (supabase && isNavigatorOnline()) {
       try {
         const { error } = await supabase.auth.signOut();
         if (error) {
@@ -381,7 +432,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
     setUser(null);
-  }, []);
+  }, [user?.id]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

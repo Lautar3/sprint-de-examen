@@ -5726,3 +5726,169 @@ select:focus-visible {
   font-size: 11.5px;
   font-weight: 700;
 }
+
+/* ==========================================================================
+   Mobile PWA Install Banner & Offline Status Pill
+   ========================================================================== */
+
+.install-banner {
+  position: relative;
+  z-index: 32;
+  background-color: var(--accent-soft);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+@media (min-width: 768px) {
+  .install-banner {
+    display: none;
+  }
+}
+
+.install-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.install-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.install-banner-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background-color: #6b905c;
+  color: #fbf8f1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.install-banner-text {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.install-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.install-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  background-color: #6b905c;
+  color: #fbf8f1;
+  font-size: 12px;
+  font-weight: 700;
+  transition: filter var(--transition);
+}
+
+.install-banner-cta:hover {
+  filter: brightness(0.94);
+}
+
+.install-banner-close {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.install-banner-close:hover {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.install-banner-hint,
+.settings-install-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.settings-install-hint {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.network-status-wrap {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.network-status-wrap.is-floating {
+  position: fixed;
+  top: 66px;
+  right: 14px;
+  z-index: 35;
+  width: auto;
+  margin: 0;
+  pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .network-status-wrap.is-floating {
+    top: 14px;
+  }
+}
+
+.network-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  animation: fadeIn 180ms ease;
+}
+
+.network-status-pill.is-offline {
+  background-color: var(--warm-honey-soft);
+  color: var(--text-primary);
+}
+
+.network-status-pill.is-syncing {
+  background-color: var(--bg-surface-alt);
+  color: var(--text-secondary);
+}
+
+.network-status-pill.is-synced {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}

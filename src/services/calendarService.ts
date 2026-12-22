@@ -1,3 +1,10 @@
+import {
+  enqueueOfflineOp,
+  isNavigatorOnline,
+  isNetworkError,
+  readCachedCalendarEvents,
+  writeCachedCalendarEvents,
+} from '../lib/offlineStorage';
 import { supabase } from '../lib/supabase';
 import type {
   CalendarEvent,
@@ -48,6 +55,22 @@ function mapCalendarEventRow(row: CalendarEventRow): CalendarEvent {
     category: row.category,
     description: row.description ?? undefined,
     subjectId: row.subject_id ?? undefined,
+  };
+}
+
+function eventToDbRow(
+  event: CalendarEvent,
+  userId: string
+): Record<string, unknown> {
+  return {
+    id: event.id,
+    user_id: userId,
+    title: event.title,
+    date: event.date.slice(0, 10),
+    time: event.time ?? null,
+    category: event.category,
+    description: event.description ?? null,
+    subject_id: event.subjectId ?? null,
   };
 }
 
@@ -106,20 +129,34 @@ function writeEventsRaw(events: CalendarEvent[]): void {
 }
 
 /**
- * Persistence facade supporting Supabase cloud sync for authenticated users
+ * Persistence facade supporting Supabase cloud sync with offline mirror cache
  * and localStorage fallback for guest mode.
  */
 export const calendarService = {
   async getEvents(userId?: string | null): Promise<CalendarEvent[]> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('calendar_events')
-        .select(CALENDAR_EVENT_COLUMNS)
-        .eq('user_id', userId)
-        .order('date', { ascending: true });
+      if (!isNavigatorOnline()) {
+        return readCachedCalendarEvents(userId);
+      }
+      try {
+        const { data, error } = await supabase
+          .from('calendar_events')
+          .select(CALENDAR_EVENT_COLUMNS)
+          .eq('user_id', userId)
+          .order('date', { ascending: true });
 
-      if (error) throw error;
-      return ((data ?? []) as CalendarEventRow[]).map(mapCalendarEventRow);
+        if (error) throw error;
+        const mapped = ((data ?? []) as CalendarEventRow[]).map(
+          mapCalendarEventRow
+        );
+        writeCachedCalendarEvents(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          return readCachedCalendarEvents(userId);
+        }
+        throw err;
+      }
     }
 
     return readEventsRaw();
@@ -130,23 +167,55 @@ export const calendarService = {
     userId?: string | null
   ): Promise<CalendarEvent> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('calendar_events')
-        .insert({
-          id: generateUuid(),
-          user_id: userId,
-          title: input.title.trim(),
-          date: input.date.slice(0, 10),
-          time: input.time?.trim() || null,
-          category: input.category,
-          description: input.description?.trim() || null,
-          subject_id: input.subjectId || null,
-        })
-        .select(CALENDAR_EVENT_COLUMNS)
-        .single();
+      const created: CalendarEvent = {
+        id: generateUuid(),
+        title: input.title.trim(),
+        date: input.date.slice(0, 10),
+        time: input.time?.trim() || undefined,
+        category: input.category,
+        description: input.description?.trim() || undefined,
+        subjectId: input.subjectId || undefined,
+      };
+      const row = eventToDbRow(created, userId);
 
-      if (error) throw error;
-      return mapCalendarEventRow(data as CalendarEventRow);
+      writeCachedCalendarEvents(userId, [
+        ...readCachedCalendarEvents(userId),
+        created,
+      ]);
+
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'calendar_events',
+          action: 'upsert',
+          recordId: created.id,
+          row,
+        });
+        return created;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('calendar_events')
+          .insert(row)
+          .select(CALENDAR_EVENT_COLUMNS)
+          .single();
+
+        if (error) throw error;
+        return mapCalendarEventRow(data as CalendarEventRow);
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'calendar_events',
+            action: 'upsert',
+            recordId: created.id,
+            row,
+          });
+          return created;
+        }
+        throw err;
+      }
     }
 
     const events = readEventsRaw();
@@ -169,23 +238,66 @@ export const calendarService = {
     userId?: string | null
   ): Promise<CalendarEvent> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('calendar_events')
-        .update({
-          title: input.title.trim(),
-          date: input.date.slice(0, 10),
-          time: input.time?.trim() || null,
-          category: input.category,
-          description: input.description?.trim() || null,
-          subject_id: input.subjectId || null,
-        })
-        .eq('id', eventId)
-        .eq('user_id', userId)
-        .select(CALENDAR_EVENT_COLUMNS)
-        .single();
+      const updated: CalendarEvent = {
+        id: eventId,
+        title: input.title.trim(),
+        date: input.date.slice(0, 10),
+        time: input.time?.trim() || undefined,
+        category: input.category,
+        description: input.description?.trim() || undefined,
+        subjectId: input.subjectId || undefined,
+      };
+      const row = eventToDbRow(updated, userId);
 
-      if (error) throw error;
-      return mapCalendarEventRow(data as CalendarEventRow);
+      writeCachedCalendarEvents(
+        userId,
+        readCachedCalendarEvents(userId).map((ev) =>
+          ev.id === eventId ? updated : ev
+        )
+      );
+
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'calendar_events',
+          action: 'upsert',
+          recordId: eventId,
+          row,
+        });
+        return updated;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('calendar_events')
+          .update({
+            title: updated.title,
+            date: updated.date,
+            time: updated.time ?? null,
+            category: updated.category,
+            description: updated.description ?? null,
+            subject_id: updated.subjectId ?? null,
+          })
+          .eq('id', eventId)
+          .eq('user_id', userId)
+          .select(CALENDAR_EVENT_COLUMNS)
+          .single();
+
+        if (error) throw error;
+        return mapCalendarEventRow(data as CalendarEventRow);
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'calendar_events',
+            action: 'upsert',
+            recordId: eventId,
+            row,
+          });
+          return updated;
+        }
+        throw err;
+      }
     }
 
     const events = readEventsRaw();
@@ -215,13 +327,41 @@ export const calendarService = {
 
   async deleteEvent(eventId: string, userId?: string | null): Promise<void> {
     if (userId && supabase) {
-      const { error } = await supabase
-        .from('calendar_events')
-        .delete()
-        .eq('id', eventId)
-        .eq('user_id', userId);
+      writeCachedCalendarEvents(
+        userId,
+        readCachedCalendarEvents(userId).filter((ev) => ev.id !== eventId)
+      );
 
-      if (error) throw error;
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'calendar_events',
+          action: 'delete',
+          recordId: eventId,
+        });
+        return;
+      }
+
+      try {
+        const { error } = await supabase
+          .from('calendar_events')
+          .delete()
+          .eq('id', eventId)
+          .eq('user_id', userId);
+
+        if (error) throw error;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'calendar_events',
+            action: 'delete',
+            recordId: eventId,
+          });
+          return;
+        }
+        throw err;
+      }
       return;
     }
 

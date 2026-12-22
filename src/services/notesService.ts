@@ -1,4 +1,14 @@
 import { resolveBroteaColorId } from '../constants/palette';
+import {
+  deleteCachedNotebookIDB,
+  enqueueOfflineOp,
+  isNavigatorOnline,
+  isNetworkError,
+  putCachedNotebookIDB,
+  readCachedNotebookByIdIDB,
+  readCachedNotebooksIDB,
+  replaceCachedNotebooksIDB,
+} from '../lib/offlineStorage';
 import { supabase } from '../lib/supabase';
 import type {
   BoardElement,
@@ -246,19 +256,34 @@ async function ensureSeeded(): Promise<void> {
 
 /**
  * Persistence service for Notebooks and vector Whiteboards.
- * Uses Supabase cloud sync for authenticated users and IndexedDB for guest mode.
+ * Uses Supabase cloud sync with IndexedDB offline mirror (including attached PDFs)
+ * for authenticated users, and IndexedDB for guest mode.
  */
 export const notesService = {
   async getNotebooks(userId?: string | null): Promise<Notebook[]> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('notebooks')
-        .select(NOTEBOOK_COLUMNS)
-        .eq('user_id', userId)
-        .order('updated_at', { ascending: false });
+      if (!isNavigatorOnline()) {
+        return (await readCachedNotebooksIDB(userId)).map(normalizeNotebook);
+      }
+      try {
+        const { data, error } = await supabase
+          .from('notebooks')
+          .select(NOTEBOOK_COLUMNS)
+          .eq('user_id', userId)
+          .order('updated_at', { ascending: false });
 
-      if (error) throw error;
-      return ((data ?? []) as NotebookRow[]).map((row) => mapNotebookRow(row));
+        if (error) throw error;
+        const mapped = ((data ?? []) as NotebookRow[]).map((row) =>
+          mapNotebookRow(row)
+        );
+        await replaceCachedNotebooksIDB(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          return (await readCachedNotebooksIDB(userId)).map(normalizeNotebook);
+        }
+        throw err;
+      }
     }
 
     await ensureSeeded();
@@ -271,15 +296,30 @@ export const notesService = {
     userId?: string | null
   ): Promise<Notebook | null> {
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('notebooks')
-        .select(NOTEBOOK_COLUMNS)
-        .eq('id', id)
-        .eq('user_id', userId)
-        .maybeSingle();
+      if (!isNavigatorOnline()) {
+        const cached = await readCachedNotebookByIdIDB(userId, id);
+        return cached ? normalizeNotebook(cached) : null;
+      }
+      try {
+        const { data, error } = await supabase
+          .from('notebooks')
+          .select(NOTEBOOK_COLUMNS)
+          .eq('id', id)
+          .eq('user_id', userId)
+          .maybeSingle();
 
-      if (error) throw error;
-      return data ? mapNotebookRow(data as NotebookRow) : null;
+        if (error) throw error;
+        if (!data) return null;
+        const mapped = mapNotebookRow(data as NotebookRow);
+        await putCachedNotebookIDB(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          const cached = await readCachedNotebookByIdIDB(userId, id);
+          return cached ? normalizeNotebook(cached) : null;
+        }
+        throw err;
+      }
     }
 
     await ensureSeeded();
@@ -310,31 +350,73 @@ export const notesService = {
       : [];
 
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('notebooks')
-        .insert({
-          id: generateUuid(),
-          user_id: userId,
-          title,
-          color: input.color,
-          board_theme: boardTheme,
-          layout_mode: layoutMode,
-          page_count: pageCount,
-          elements,
-          updated_at: now,
-        })
-        .select(NOTEBOOK_COLUMNS)
-        .single();
+      const created: Notebook = normalizeNotebook({
+        id: generateUuid(),
+        title,
+        color: resolveBroteaColorId(input.color),
+        boardTheme,
+        layoutMode,
+        pageCount,
+        panX: 0,
+        panY: 0,
+        zoom: 1,
+        elements,
+        createdAt: now,
+        updatedAt: now,
+      });
 
-      if (error) throw error;
-      return mapNotebookRow(data as NotebookRow);
+      await putCachedNotebookIDB(userId, created);
+
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'notebooks',
+          action: 'upsert',
+          recordId: created.id,
+        });
+        return created;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('notebooks')
+          .insert({
+            id: created.id,
+            user_id: userId,
+            title: created.title,
+            color: created.color,
+            board_theme: created.boardTheme,
+            layout_mode: created.layoutMode,
+            page_count: created.pageCount,
+            elements: created.elements,
+            updated_at: created.updatedAt,
+          })
+          .select(NOTEBOOK_COLUMNS)
+          .single();
+
+        if (error) throw error;
+        const mapped = mapNotebookRow(data as NotebookRow);
+        await putCachedNotebookIDB(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'notebooks',
+            action: 'upsert',
+            recordId: created.id,
+          });
+          return created;
+        }
+        throw err;
+      }
     }
 
     await ensureSeeded();
     const created: Notebook = {
       id: generateLocalId('nb'),
       title,
-      color: input.color,
+      color: resolveBroteaColorId(input.color),
       boardTheme,
       layoutMode,
       pageCount,
@@ -355,29 +437,76 @@ export const notesService = {
     userId?: string | null
   ): Promise<Notebook> {
     if (userId && supabase) {
+      const now = new Date().toISOString();
+      const cached = await readCachedNotebookByIdIDB(userId, id);
+      const optimistic: Notebook | null = cached
+        ? normalizeNotebook({
+            ...cached,
+            ...patch,
+            title:
+              patch.title !== undefined
+                ? patch.title.trim() || cached.title
+                : cached.title,
+            color:
+              patch.color !== undefined
+                ? resolveBroteaColorId(patch.color)
+                : cached.color,
+            updatedAt: now,
+          })
+        : null;
+
+      if (optimistic) {
+        await putCachedNotebookIDB(userId, optimistic);
+      }
+
+      if (!isNavigatorOnline() && optimistic) {
+        enqueueOfflineOp({
+          userId,
+          table: 'notebooks',
+          action: 'upsert',
+          recordId: id,
+        });
+        return optimistic;
+      }
+
       const updatePayload: Record<string, unknown> = {
-        updated_at: new Date().toISOString(),
+        updated_at: now,
       };
       if (patch.title !== undefined && patch.title.trim()) {
         updatePayload.title = patch.title.trim();
       }
       if (patch.color !== undefined) {
-        updatePayload.color = patch.color;
+        updatePayload.color = resolveBroteaColorId(patch.color);
       }
       if (patch.boardTheme !== undefined) {
         updatePayload.board_theme = patch.boardTheme;
       }
 
-      const { data, error } = await supabase
-        .from('notebooks')
-        .update(updatePayload)
-        .eq('id', id)
-        .eq('user_id', userId)
-        .select(NOTEBOOK_COLUMNS)
-        .single();
+      try {
+        const { data, error } = await supabase
+          .from('notebooks')
+          .update(updatePayload)
+          .eq('id', id)
+          .eq('user_id', userId)
+          .select(NOTEBOOK_COLUMNS)
+          .single();
 
-      if (error) throw error;
-      return mapNotebookRow(data as NotebookRow);
+        if (error) throw error;
+        const mapped = mapNotebookRow(data as NotebookRow);
+        await putCachedNotebookIDB(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err) && optimistic) {
+          enqueueOfflineOp({
+            userId,
+            table: 'notebooks',
+            action: 'upsert',
+            recordId: id,
+          });
+          return optimistic;
+        }
+        throw err;
+      }
     }
 
     const existing = await this.getNotebookById(id);
@@ -413,27 +542,70 @@ export const notesService = {
     const safePageCount = Math.max(1, Math.floor(payload.pageCount));
 
     if (userId && supabase) {
-      const { data, error } = await supabase
-        .from('notebooks')
-        .update({
-          title: payload.title.trim() || 'Cuaderno sin título',
-          board_theme: payload.boardTheme,
-          layout_mode: payload.layoutMode,
-          page_count: safePageCount,
-          elements: payload.elements,
-          updated_at: now,
-        })
-        .eq('id', id)
-        .eq('user_id', userId)
-        .select(NOTEBOOK_COLUMNS)
-        .single();
-
-      if (error) throw error;
-      return mapNotebookRow(data as NotebookRow, {
+      const cached = await readCachedNotebookByIdIDB(userId, id);
+      const optimistic: Notebook = normalizeNotebook({
+        id,
+        title: payload.title.trim() || cached?.title || 'Cuaderno sin título',
+        color: cached?.color ?? 'salvia',
+        boardTheme: payload.boardTheme,
+        layoutMode: payload.layoutMode,
+        pageCount: safePageCount,
         panX: payload.panX,
         panY: payload.panY,
         zoom: payload.zoom,
+        elements: payload.elements,
+        createdAt: cached?.createdAt ?? now,
+        updatedAt: now,
       });
+
+      await putCachedNotebookIDB(userId, optimistic);
+
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'notebooks',
+          action: 'upsert',
+          recordId: id,
+        });
+        return optimistic;
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('notebooks')
+          .update({
+            title: optimistic.title,
+            board_theme: payload.boardTheme,
+            layout_mode: payload.layoutMode,
+            page_count: safePageCount,
+            elements: payload.elements,
+            updated_at: now,
+          })
+          .eq('id', id)
+          .eq('user_id', userId)
+          .select(NOTEBOOK_COLUMNS)
+          .single();
+
+        if (error) throw error;
+        const mapped = mapNotebookRow(data as NotebookRow, {
+          panX: payload.panX,
+          panY: payload.panY,
+          zoom: payload.zoom,
+        });
+        await putCachedNotebookIDB(userId, mapped);
+        return mapped;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'notebooks',
+            action: 'upsert',
+            recordId: id,
+          });
+          return optimistic;
+        }
+        throw err;
+      }
     }
 
     const existing = await this.getNotebookById(id);
@@ -458,13 +630,38 @@ export const notesService = {
 
   async deleteNotebook(id: string, userId?: string | null): Promise<void> {
     if (userId && supabase) {
-      const { error } = await supabase
-        .from('notebooks')
-        .delete()
-        .eq('id', id)
-        .eq('user_id', userId);
+      await deleteCachedNotebookIDB(userId, id);
 
-      if (error) throw error;
+      if (!isNavigatorOnline()) {
+        enqueueOfflineOp({
+          userId,
+          table: 'notebooks',
+          action: 'delete',
+          recordId: id,
+        });
+        return;
+      }
+
+      try {
+        const { error } = await supabase
+          .from('notebooks')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', userId);
+
+        if (error) throw error;
+      } catch (err) {
+        if (isNetworkError(err)) {
+          enqueueOfflineOp({
+            userId,
+            table: 'notebooks',
+            action: 'delete',
+            recordId: id,
+          });
+          return;
+        }
+        throw err;
+      }
       return;
     }
 

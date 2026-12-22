@@ -14,6 +14,8 @@ import { useAuth } from './context/AuthContext';
 import { useCalendarEvents } from './hooks/useCalendarEvents';
 import { useExamData } from './hooks/useExamData';
 import { useNotebooks } from './hooks/useNotebooks';
+import { useOnlineSync } from './hooks/useOnlineSync';
+import { usePWAInstall } from './hooks/usePWAInstall';
 import { useSchedule } from './hooks/useSchedule';
 import { useTheme } from './hooks/useTheme';
 import { CalendarPage } from './pages/CalendarPage';
@@ -52,6 +54,7 @@ export function App() {
     subjects,
     sprintLogs,
     isLoading,
+    refresh: refreshExamData,
     createSubject,
     loadSampleSubjects,
     updateSubject,
@@ -66,6 +69,7 @@ export function App() {
 
   const {
     events: calendarEvents,
+    refresh: refreshCalendarEvents,
     createEvent,
     updateEvent,
     deleteEvent,
@@ -74,6 +78,7 @@ export function App() {
   const {
     notebooks,
     isLoading: isNotesLoading,
+    refresh: refreshNotebooks,
     createNotebook,
     renameNotebook,
     changeNotebookColor,
@@ -84,10 +89,34 @@ export function App() {
   const {
     blocks: scheduleBlocks,
     isLoading: isScheduleLoading,
+    refresh: refreshSchedule,
     createBlock: createScheduleBlock,
     updateBlock: updateScheduleBlock,
     deleteBlock: deleteScheduleBlock,
   } = useSchedule({ userId: activeUserId, enabled: isWorkspaceEnabled });
+
+  const pwaInstall = usePWAInstall();
+
+  const handleAfterOnlineSync = useCallback(async () => {
+    if (!isWorkspaceEnabled) return;
+    await Promise.all([
+      refreshExamData(),
+      refreshCalendarEvents(),
+      refreshSchedule(),
+      refreshNotebooks(),
+    ]);
+  }, [
+    isWorkspaceEnabled,
+    refreshExamData,
+    refreshCalendarEvents,
+    refreshSchedule,
+    refreshNotebooks,
+  ]);
+
+  const { syncStatus } = useOnlineSync({
+    userId: activeUserId,
+    onSynced: handleAfterOnlineSync,
+  });
 
   const [route, setRoute] = useState<ActiveRoute>({ view: 'dashboard' });
   const [modalState, setModalState] = useState<SubjectModalState>({ open: false });
@@ -188,6 +217,8 @@ export function App() {
       theme={theme}
       onToggleTheme={toggleTheme}
       onOpenSettings={() => setIsSettingsOpen(true)}
+      pwaInstall={pwaInstall}
+      syncStatus={syncStatus}
       fullBleed={isWhiteboardOpen}
     >
       {isLoading ? (
@@ -370,6 +401,7 @@ export function App() {
             writeHideTutorialPreference(!nextShow);
           }}
           onStartTutorialNow={() => setIsTourOpen(true)}
+          pwaInstall={pwaInstall}
           onClose={() => setIsSettingsOpen(false)}
         />
       )}
