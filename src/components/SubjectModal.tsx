@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Clock, X } from 'lucide-react';
 import type { BlockConfig, Subject } from '../types/exam';
 import { createOffsetIsoDate, toDateInputValue } from '../utils/dateUtils';
 import { DatePicker } from './DatePicker';
+import { ModalPortal } from './ModalPortal';
 
 interface SubjectModalProps {
   mode: 'create' | 'edit';
@@ -57,14 +58,6 @@ export function SubjectModal({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
   const parsedTopicLines = topicsText
     .split('\n')
     .map((line) => line.trim())
@@ -100,36 +93,30 @@ export function SubjectModal({
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="subject-modal-title"
-      onClick={onClose}
-    >
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
-            <h2 id="subject-modal-title" className="modal-title">
-              {mode === 'create' ? 'Nueva materia' : 'Editar materia'}
-            </h2>
-            <p className="modal-subtitle">
-              {mode === 'create'
-                ? 'Organizá tu próximo parcial con bloques de estudio tranquilos.'
-                : 'Actualizá la fecha, el ritmo de foco o sumá temas nuevos.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon-sm"
-            onClick={onClose}
-            aria-label="Cerrar modal"
-          >
-            <X size={18} strokeWidth={1.75} />
-          </button>
+    <ModalPortal ariaLabelledBy="subject-modal-title" onClose={onClose}>
+      <div className="modal-header">
+        <div>
+          <h2 id="subject-modal-title" className="modal-title">
+            {mode === 'create' ? 'Nueva materia' : 'Editar materia'}
+          </h2>
+          <p className="modal-subtitle">
+            {mode === 'create'
+              ? 'Organizá tu próximo parcial con bloques de estudio tranquilos.'
+              : 'Actualizá la fecha, el ritmo de foco o sumá temas nuevos.'}
+          </p>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          onClick={onClose}
+          aria-label="Cerrar modal"
+        >
+          <X size={18} strokeWidth={1.75} />
+        </button>
+      </div>
 
-        <form className="form-stack" onSubmit={handleSubmit}>
+      <form className="modal-form" onSubmit={handleSubmit}>
+        <div className="modal-body form-stack">
           <div className="form-field">
             <label htmlFor="subject-name" className="form-label">
               Nombre de la materia
@@ -209,21 +196,21 @@ export function SubjectModal({
           </div>
 
           {error && <p className="form-error">{error}</p>}
+        </div>
 
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={isSubmitting}
-            >
-              {mode === 'create' ? 'Crear materia' : 'Guardar cambios'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="modal-footer">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={isSubmitting}
+          >
+            {mode === 'create' ? 'Crear materia' : 'Guardar cambios'}
+          </button>
+        </div>
+      </form>
+    </ModalPortal>
   );
 }

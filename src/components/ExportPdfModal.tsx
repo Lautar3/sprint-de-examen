@@ -6,6 +6,7 @@ import {
   isLightBoardTheme,
   type PdfBackgroundChoice,
 } from '../utils/pdfExport';
+import { ModalPortal } from './ModalPortal';
 
 interface ExportPdfModalProps {
   title: string;
@@ -53,14 +54,6 @@ export function ExportPdfModal({
       setAutoAdjustLightStrokes(false);
     }
   }, [currentIsDark, targetIsLight]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isExporting) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isExporting, onClose]);
 
   const currentMeta = CURRENT_THEME_SWATCH[currentBoardTheme];
 
@@ -131,143 +124,135 @@ export function ExportPdfModal({
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="export-pdf-title"
-      onClick={() => {
-        if (!isExporting) onClose();
-      }}
+    <ModalPortal
+      ariaLabelledBy="export-pdf-title"
+      onClose={isExporting ? undefined : onClose}
+      closeOnBackdrop={!isExporting}
+      closeOnEscape={!isExporting}
+      maxWidth={480}
     >
-      <div
-        className="modal-card"
-        style={{ maxWidth: 480 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <div>
-            <h2 id="export-pdf-title" className="modal-title">
-              Exportar a PDF
-            </h2>
-            <p className="modal-subtitle">
-              {layoutMode === 'paged'
-                ? `Se generará un documento A4 de ${pageCount} ${
-                    pageCount === 1 ? 'página' : 'páginas'
-                  } en alta nitidez.`
-                : 'Se ajustará automáticamente al contenido de tu lienzo en alta nitidez.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon-sm"
-            disabled={isExporting}
-            onClick={onClose}
-            aria-label="Cerrar"
-          >
-            <X size={18} strokeWidth={1.75} />
-          </button>
+      <div className="modal-header">
+        <div>
+          <h2 id="export-pdf-title" className="modal-title">
+            Exportar a PDF
+          </h2>
+          <p className="modal-subtitle">
+            {layoutMode === 'paged'
+              ? `Se generará un documento A4 de ${pageCount} ${
+                  pageCount === 1 ? 'página' : 'páginas'
+                } en alta nitidez.`
+              : 'Se ajustará automáticamente al contenido de tu lienzo en alta nitidez.'}
+          </p>
         </div>
-
-        <div className="form-stack">
-          {/* 1. PDF Background Picker */}
-          <div className="form-field">
-            <span className="form-label">Fondo del PDF</span>
-            <div className="pdf-bg-list">
-              {bgOptions.map((opt) => {
-                const isSelected = backgroundChoice === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`pdf-bg-option ${isSelected ? 'is-selected' : ''}`}
-                    onClick={() => setBackgroundChoice(opt.id)}
-                    aria-pressed={isSelected}
-                  >
-                    <span
-                      className="wb-theme-swatch-lg"
-                      style={{
-                        backgroundColor: opt.bg,
-                        backgroundImage: includeDotGrid
-                          ? `radial-gradient(circle, ${opt.dots} 1.4px, transparent 1.4px)`
-                          : 'none',
-                        backgroundSize: '8px 8px',
-                      }}
-                      aria-hidden="true"
-                    />
-                    <span className="pdf-bg-option-text">
-                      <span className="pdf-bg-option-title">{opt.label}</span>
-                      {opt.hint && (
-                        <span className="pdf-bg-option-hint">{opt.hint}</span>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 2. Include Dot Grid Toggle */}
-          <div className="pdf-toggle-row">
-            <div>
-              <div className="form-label">Incluir grilla de puntos</div>
-              <div className="form-helper">
-                Muestra los puntos suaves de guía en el fondo del PDF.
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={includeDotGrid}
-              className={`cozy-switch ${includeDotGrid ? 'is-on' : ''}`}
-              onClick={() => setIncludeDotGrid((prev) => !prev)}
-            >
-              <span className="cozy-switch-thumb" />
-            </button>
-          </div>
-
-          {/* 3. Auto-adjust light strokes on light background */}
-          {targetIsLight && (
-            <label className="pdf-checkbox-row">
-              <input
-                type="checkbox"
-                checked={autoAdjustLightStrokes}
-                onChange={(e) => setAutoAdjustLightStrokes(e.target.checked)}
-              />
-              <div>
-                <div className="form-label">
-                  Auto-ajustar trazos claros en fondo claro
-                </div>
-                <div className="form-helper">
-                  Convierte trazos blancos o crema a un tono oscuro legible al exportar.
-                </div>
-              </div>
-            </label>
-          )}
-
-          {error && <p className="form-error">{error}</p>}
-        </div>
-
-        <div className="modal-footer">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={isExporting}
-            onClick={onClose}
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={isExporting}
-            onClick={() => void handleExport()}
-          >
-            <FileDown size={16} strokeWidth={1.75} />
-            <span>{isExporting ? 'Generando PDF...' : 'Descargar PDF'}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          disabled={isExporting}
+          onClick={onClose}
+          aria-label="Cerrar"
+        >
+          <X size={18} strokeWidth={1.75} />
+        </button>
       </div>
-    </div>
+
+      <div className="modal-body form-stack">
+        {/* 1. PDF Background Picker */}
+        <div className="form-field">
+          <span className="form-label">Fondo del PDF</span>
+          <div className="pdf-bg-list">
+            {bgOptions.map((opt) => {
+              const isSelected = backgroundChoice === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`pdf-bg-option ${isSelected ? 'is-selected' : ''}`}
+                  onClick={() => setBackgroundChoice(opt.id)}
+                  aria-pressed={isSelected}
+                >
+                  <span
+                    className="wb-theme-swatch-lg"
+                    style={{
+                      backgroundColor: opt.bg,
+                      backgroundImage: includeDotGrid
+                        ? `radial-gradient(circle, ${opt.dots} 1.4px, transparent 1.4px)`
+                        : 'none',
+                      backgroundSize: '8px 8px',
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span className="pdf-bg-option-text">
+                    <span className="pdf-bg-option-title">{opt.label}</span>
+                    {opt.hint && (
+                      <span className="pdf-bg-option-hint">{opt.hint}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 2. Include Dot Grid Toggle */}
+        <div className="pdf-toggle-row">
+          <div>
+            <div className="form-label">Incluir grilla de puntos</div>
+            <div className="form-helper">
+              Muestra los puntos suaves de guía en el fondo del PDF.
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={includeDotGrid}
+            className={`cozy-switch ${includeDotGrid ? 'is-on' : ''}`}
+            onClick={() => setIncludeDotGrid((prev) => !prev)}
+          >
+            <span className="cozy-switch-thumb" />
+          </button>
+        </div>
+
+        {/* 3. Auto-adjust light strokes on light background */}
+        {targetIsLight && (
+          <label className="pdf-checkbox-row">
+            <input
+              type="checkbox"
+              checked={autoAdjustLightStrokes}
+              onChange={(e) => setAutoAdjustLightStrokes(e.target.checked)}
+            />
+            <div>
+              <div className="form-label">
+                Auto-ajustar trazos claros en fondo claro
+              </div>
+              <div className="form-helper">
+                Convierte trazos blancos o crema a un tono oscuro legible al exportar.
+              </div>
+            </div>
+          </label>
+        )}
+
+        {error && <p className="form-error">{error}</p>}
+      </div>
+
+      <div className="modal-footer">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={isExporting}
+          onClick={onClose}
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={isExporting}
+          onClick={() => void handleExport()}
+        >
+          <FileDown size={16} strokeWidth={1.75} />
+          <span>{isExporting ? 'Generando PDF...' : 'Descargar PDF'}</span>
+        </button>
+      </div>
+    </ModalPortal>
   );
 }

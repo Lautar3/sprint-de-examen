@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   Calendar,
+  Check,
   Clock,
   Flame,
   Minus,
@@ -62,15 +63,15 @@ export function SubjectDetailPage({
     null
   );
 
-  const popoverAnchorRef = useRef<HTMLDivElement | null>(null);
+  const editingRowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!editingSprintsTopicId) return;
 
     const handlePointerDown = (event: MouseEvent) => {
       if (
-        popoverAnchorRef.current &&
-        !popoverAnchorRef.current.contains(event.target as Node)
+        editingRowRef.current &&
+        !editingRowRef.current.contains(event.target as Node)
       ) {
         setEditingSprintsTopicId(null);
       }
@@ -279,50 +280,51 @@ export function SubjectDetailPage({
               const isEditingSprints = editingSprintsTopicId === topic.id;
 
               return (
-                <div key={topic.id} className="topic-row">
-                  <div className="topic-info">
-                    <span className={`status-dot ${topic.status}`} aria-hidden="true" />
-                    <div className="topic-title-wrap">
-                      <span
-                        className={`topic-title ${
-                          topic.status === 'done' ? 'is-done' : ''
-                        }`}
-                      >
-                        {topic.title}
-                      </span>
-                      <div className="topic-meta-row">
+                <div
+                  key={topic.id}
+                  className={`topic-row ${isEditingSprints ? 'is-editing' : ''}`}
+                  ref={isEditingSprints ? editingRowRef : null}
+                >
+                  <div className="topic-row-main">
+                    <div className="topic-info">
+                      <span className={`status-dot ${topic.status}`} aria-hidden="true" />
+                      <div className="topic-title-wrap">
                         <span
-                          className={`topic-sprint-badge ${
-                            topic.sprintsCount === 0 ? 'is-zero' : ''
+                          className={`topic-title ${
+                            topic.status === 'done' ? 'is-done' : ''
                           }`}
                         >
-                          <Flame size={11} strokeWidth={1.75} />
-                          {topic.sprintsCount}{' '}
-                          {topic.sprintsCount === 1 ? 'sprint' : 'sprints'}
+                          {topic.title}
                         </span>
-                        <span className="topic-minutes">
-                          <Clock size={12} strokeWidth={1.75} />
-                          {topicSeconds > 0
-                            ? `${formatSecondsHuman(topicSeconds)} estudiados`
-                            : 'Sin tiempo registrado'}
-                        </span>
+                        <div className="topic-meta-row">
+                          <span
+                            className={`topic-sprint-badge ${
+                              topic.sprintsCount === 0 ? 'is-zero' : ''
+                            }`}
+                          >
+                            <Flame size={11} strokeWidth={1.75} />
+                            {topic.sprintsCount}{' '}
+                            {topic.sprintsCount === 1 ? 'sprint' : 'sprints'}
+                          </span>
+                          <span className="topic-minutes">
+                            <Clock size={12} strokeWidth={1.75} />
+                            {topicSeconds > 0
+                              ? `${formatSecondsHuman(topicSeconds)} estudiados`
+                              : 'Sin tiempo registrado'}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="topic-controls">
-                    <StatusSelector
-                      value={topic.status}
-                      onChange={(nextStatus) =>
-                        void onUpdateTopicStatus(subject.id, topic.id, nextStatus)
-                      }
-                    />
+                    <div className="topic-controls">
+                      <StatusSelector
+                        value={topic.status}
+                        onChange={(nextStatus) =>
+                          void onUpdateTopicStatus(subject.id, topic.id, nextStatus)
+                        }
+                      />
 
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <div
-                        className="sprint-editor-anchor"
-                        ref={isEditingSprints ? popoverAnchorRef : null}
-                      >
+                      <div className="topic-action-buttons">
                         <button
                           type="button"
                           className={`btn btn-icon-sm ${
@@ -340,73 +342,85 @@ export function SubjectDetailPage({
                           <Pencil size={14} strokeWidth={1.75} />
                         </button>
 
-                        {isEditingSprints && (
-                          <div
-                            className="sprint-editor-popover"
-                            role="dialog"
-                            aria-label="Ajustar sprints manualmente"
-                          >
-                            <span className="sprint-editor-title">
-                              Ajustar sprints
-                            </span>
-                            <div className="sprint-stepper">
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-icon-sm"
-                                disabled={topic.sprintsCount <= 0}
-                                aria-label="Restar un sprint"
-                                onClick={() =>
-                                  void onUpdateTopicSprintsCount(
-                                    subject.id,
-                                    topic.id,
-                                    Math.max(0, topic.sprintsCount - 1)
-                                  )
-                                }
-                              >
-                                <Minus size={14} strokeWidth={1.75} />
-                              </button>
-                              <span className="sprint-stepper-value">
-                                {topic.sprintsCount}
-                              </span>
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-icon-sm"
-                                aria-label="Sumar un sprint"
-                                onClick={() =>
-                                  void onUpdateTopicSprintsCount(
-                                    subject.id,
-                                    topic.id,
-                                    topic.sprintsCount + 1
-                                  )
-                                }
-                              >
-                                <Plus size={14} strokeWidth={1.75} />
-                              </button>
-                            </div>
-                          </div>
-                        )}
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-icon-sm"
+                          title={`Iniciar sprint en "${topic.title}"`}
+                          aria-label={`Iniciar sprint en ${topic.title}`}
+                          onClick={() => onStartSprint(subject.id, topic.id)}
+                        >
+                          <Play size={14} strokeWidth={1.75} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost btn-icon-sm"
+                          title="Borrar tema"
+                          aria-label={`Borrar tema ${topic.title}`}
+                          onClick={() => void onDeleteTopic(subject.id, topic.id)}
+                        >
+                          <Trash2 size={14} strokeWidth={1.75} />
+                        </button>
                       </div>
-
-                      <button
-                        type="button"
-                        className="btn btn-soft btn-icon-sm"
-                        title={`Iniciar sprint en "${topic.title}"`}
-                        aria-label={`Iniciar sprint en ${topic.title}`}
-                        onClick={() => onStartSprint(subject.id, topic.id)}
-                      >
-                        <Play size={14} strokeWidth={1.75} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger-ghost btn-icon-sm"
-                        title="Borrar tema"
-                        aria-label={`Borrar tema ${topic.title}`}
-                        onClick={() => void onDeleteTopic(subject.id, topic.id)}
-                      >
-                        <Trash2 size={14} strokeWidth={1.75} />
-                      </button>
                     </div>
                   </div>
+
+                  {isEditingSprints && (
+                    <div
+                      className="sprint-editor-inline"
+                      role="region"
+                      aria-label={`Ajustar sprints de ${topic.title}`}
+                    >
+                      <span className="sprint-editor-title">
+                        Ajustar sprints completados
+                      </span>
+
+                      <div className="sprint-editor-inline-controls">
+                        <div className="sprint-stepper">
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-icon-sm"
+                            disabled={topic.sprintsCount <= 0}
+                            aria-label="Restar un sprint"
+                            onClick={() =>
+                              void onUpdateTopicSprintsCount(
+                                subject.id,
+                                topic.id,
+                                Math.max(0, topic.sprintsCount - 1)
+                              )
+                            }
+                          >
+                            <Minus size={14} strokeWidth={1.75} />
+                          </button>
+                          <span className="sprint-stepper-value">
+                            {topic.sprintsCount}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-icon-sm"
+                            aria-label="Sumar un sprint"
+                            onClick={() =>
+                              void onUpdateTopicSprintsCount(
+                                subject.id,
+                                topic.id,
+                                topic.sprintsCount + 1
+                              )
+                            }
+                          >
+                            <Plus size={14} strokeWidth={1.75} />
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          onClick={() => setEditingSprintsTopicId(null)}
+                        >
+                          <Check size={14} strokeWidth={2} />
+                          <span>Listo</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

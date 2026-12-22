@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import type { Notebook, NotebookColor } from '../types/notes';
+import { ModalPortal } from './ModalPortal';
 
 interface NotebookModalProps {
   mode: 'create' | 'rename' | 'color';
@@ -33,14 +34,6 @@ export function NotebookModal({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const cleanTitle = title.trim();
@@ -72,42 +65,36 @@ export function NotebookModal({
       : 'Cambiar color';
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="notebook-modal-title"
-      onClick={onClose}
+    <ModalPortal
+      ariaLabelledBy="notebook-modal-title"
+      onClose={onClose}
+      maxWidth={440}
     >
-      <div
-        className="modal-card"
-        style={{ maxWidth: 440 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <div>
-            <h2 id="notebook-modal-title" className="modal-title">
-              {modalHeading}
-            </h2>
-            <p className="modal-subtitle">
-              {mode === 'create'
-                ? 'Un espacio libre para esquemas, fórmulas, post-its y apuntes.'
-                : mode === 'rename'
-                ? 'Elegí un nombre claro para encontrarlo rápido.'
-                : 'Elegí un tono orgánico para identificar este cuaderno.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon-sm"
-            onClick={onClose}
-            aria-label="Cerrar modal"
-          >
-            <X size={18} strokeWidth={1.75} />
-          </button>
+      <div className="modal-header">
+        <div>
+          <h2 id="notebook-modal-title" className="modal-title">
+            {modalHeading}
+          </h2>
+          <p className="modal-subtitle">
+            {mode === 'create'
+              ? 'Un espacio libre para esquemas, fórmulas, post-its y apuntes.'
+              : mode === 'rename'
+              ? 'Elegí un nombre claro para encontrarlo rápido.'
+              : 'Elegí un tono orgánico para identificar este cuaderno.'}
+          </p>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          onClick={onClose}
+          aria-label="Cerrar modal"
+        >
+          <X size={18} strokeWidth={1.75} />
+        </button>
+      </div>
 
-        <form className="form-stack" onSubmit={handleSubmit}>
+      <form className="modal-form" onSubmit={handleSubmit}>
+        <div className="modal-body form-stack">
           {mode !== 'color' && (
             <div className="form-field">
               <label htmlFor="notebook-title" className="form-label">
@@ -158,21 +145,21 @@ export function NotebookModal({
           )}
 
           {error && <p className="form-error">{error}</p>}
+        </div>
 
-          <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={isSubmitting}
-            >
-              {mode === 'create' ? 'Crear cuaderno' : 'Guardar'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="modal-footer">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={isSubmitting}
+          >
+            {mode === 'create' ? 'Crear cuaderno' : 'Guardar'}
+          </button>
+        </div>
+      </form>
+    </ModalPortal>
   );
 }

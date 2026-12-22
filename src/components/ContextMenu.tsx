@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface ContextMenuItem {
   id: string;
@@ -26,8 +27,8 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     const rect = el.getBoundingClientRect();
     const margin = 10;
 
-    let left = x;
-    let top = y;
+    let left = Math.max(margin, x);
+    let top = Math.max(margin, y);
 
     if (left + rect.width > window.innerWidth - margin) {
       left = Math.max(margin, window.innerWidth - rect.width - margin);
@@ -69,7 +70,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
       className="context-menu"
@@ -98,6 +99,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
           </button>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body
   );
 }

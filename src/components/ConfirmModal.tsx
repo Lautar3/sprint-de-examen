@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { ModalPortal } from './ModalPortal';
 
 interface ConfirmModalProps {
   title: string;
@@ -18,40 +19,39 @@ export function ConfirmModal({
   onCancel,
 }: ConfirmModalProps) {
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-modal-title"
-      onClick={onCancel}
+    <ModalPortal
+      ariaLabelledBy="confirm-modal-title"
+      onClose={onCancel}
+      maxWidth={440}
     >
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
-            <h2 id="confirm-modal-title" className="modal-title">
-              {title}
-            </h2>
-            <p className="modal-subtitle">{description}</p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon-sm"
-            onClick={onCancel}
-            aria-label="Cerrar"
-          >
-            <X size={18} strokeWidth={1.75} />
-          </button>
+      <div className="modal-header">
+        <div>
+          <h2 id="confirm-modal-title" className="modal-title">
+            {title}
+          </h2>
         </div>
-
-        <div className="modal-footer">
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
-            {cancelLabel}
-          </button>
-          <button type="button" className="btn btn-danger" onClick={onConfirm}>
-            {confirmLabel}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          onClick={onCancel}
+          aria-label="Cerrar"
+        >
+          <X size={18} strokeWidth={1.75} />
+        </button>
       </div>
-    </div>
+
+      <div className="modal-body">
+        <p className="modal-subtitle">{description}</p>
+      </div>
+
+      <div className="modal-footer">
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          {cancelLabel}
+        </button>
+        <button type="button" className="btn btn-danger" onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    </ModalPortal>
   );
 }

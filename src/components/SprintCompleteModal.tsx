@@ -1,6 +1,7 @@
-import { CheckCircle2, Sparkles } from 'lucide-react';
+import { CheckCircle2, Sparkles, X } from 'lucide-react';
 import type { TopicStatus } from '../types/exam';
 import { formatSecondsHuman } from '../utils/dateUtils';
+import { ModalPortal } from './ModalPortal';
 
 interface SprintCompleteModalProps {
   topicTitle: string;
@@ -40,30 +41,32 @@ export function SprintCompleteModal({
   onClose,
 }: SprintCompleteModalProps) {
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sprint-complete-title"
-      onClick={onClose}
-    >
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
-            <span
-              className="phase-badge is-focus"
-              style={{ marginBottom: 10 }}
-            >
-              <Sparkles size={14} strokeWidth={1.75} />
-              Bloque de {formatSecondsHuman(completedSeconds)} registrado
-            </span>
-            <h2 id="sprint-complete-title" className="modal-title">
-              ¿Cómo te sentiste con este tema?
-            </h2>
-            <p className="modal-subtitle">{topicTitle}</p>
-          </div>
+    <ModalPortal ariaLabelledBy="sprint-complete-title" onClose={onClose}>
+      <div className="modal-header">
+        <div>
+          <span
+            className="phase-badge is-focus"
+            style={{ marginBottom: 10 }}
+          >
+            <Sparkles size={14} strokeWidth={1.75} />
+            Bloque de {formatSecondsHuman(completedSeconds)} registrado
+          </span>
+          <h2 id="sprint-complete-title" className="modal-title">
+            ¿Cómo te sentiste con este tema?
+          </h2>
+          <p className="modal-subtitle">{topicTitle}</p>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon-sm"
+          onClick={onClose}
+          aria-label="Cerrar"
+        >
+          <X size={18} strokeWidth={1.75} />
+        </button>
+      </div>
 
+      <div className="modal-body">
         <div className="feeling-options">
           {FEELING_OPTIONS.map((option) => {
             const isCurrent = currentStatus === option.status;
@@ -92,13 +95,13 @@ export function SprintCompleteModal({
             );
           })}
         </div>
-
-        <div className="modal-footer">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Mantener estado actual e ir al descanso
-          </button>
-        </div>
       </div>
-    </div>
+
+      <div className="modal-footer">
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          Mantener estado actual e ir al descanso
+        </button>
+      </div>
+    </ModalPortal>
   );
 }

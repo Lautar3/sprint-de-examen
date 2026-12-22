@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ProgressBar } from '../components/ProgressBar';
+import { ModalPortal } from '../components/ModalPortal';
 import { SprintCompleteModal } from '../components/SprintCompleteModal';
 import { useSprintTimer } from '../hooks/useSprintTimer';
 import type {
@@ -438,42 +439,41 @@ export function SprintSessionPage({
       )}
 
       {showEndOfTopicsModal && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="end-topics-modal-title"
+        <ModalPortal
+          ariaLabelledBy="end-topics-modal-title"
+          maxWidth={440}
+          closeOnBackdrop={false}
+          closeOnEscape={false}
         >
-          <div
-            className="modal-card"
-            style={{ textAlign: 'center', alignItems: 'center' }}
-          >
-            <div className="end-topics-icon" aria-hidden="true">
+          <div className="modal-body" style={{ textAlign: 'center', paddingTop: 24 }}>
+            <div
+              className="end-topics-icon"
+              aria-hidden="true"
+              style={{ margin: '0 auto 14px' }}
+            >
               <Sparkles size={26} strokeWidth={1.75} />
             </div>
-            <div>
-              <h2 id="end-topics-modal-title" className="modal-title">
-                Llegaste al final de los temas
-              </h2>
-              <p className="modal-subtitle" style={{ marginTop: 6 }}>
-                Completaste el recorrido por todos los temas de {subject.name}.
-              </p>
-            </div>
-            <div className="modal-footer" style={{ width: '100%', justifyContent: 'center' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-lg"
-                style={{ minWidth: 132 }}
-                onClick={() => {
-                  setShowEndOfTopicsModal(false);
-                  onExit();
-                }}
-              >
-                Ok
-              </button>
-            </div>
+            <h2 id="end-topics-modal-title" className="modal-title">
+              Llegaste al final de los temas
+            </h2>
+            <p className="modal-subtitle" style={{ marginTop: 6 }}>
+              Completaste el recorrido por todos los temas de {subject.name}.
+            </p>
           </div>
-        </div>
+          <div className="modal-footer" style={{ justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              style={{ minWidth: 132 }}
+              onClick={() => {
+                setShowEndOfTopicsModal(false);
+                onExit();
+              }}
+            >
+              Ok
+            </button>
+          </div>
+        </ModalPortal>
       )}
     </section>
   );

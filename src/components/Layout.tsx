@@ -394,17 +394,12 @@ export function Layout({
             className="theme-toggle-compact"
             onClick={onToggleTheme}
             aria-label={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
+            title={themeLabel}
           >
             {isDark ? (
-              <>
-                <Sun size={16} strokeWidth={1.75} />
-                <span>Claro</span>
-              </>
+              <Sun size={16} strokeWidth={1.75} />
             ) : (
-              <>
-                <Moon size={16} strokeWidth={1.75} />
-                <span>Oscuro</span>
-              </>
+              <Moon size={16} strokeWidth={1.75} />
             )}
           </button>
         </div>
