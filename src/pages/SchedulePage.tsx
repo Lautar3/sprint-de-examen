@@ -531,8 +531,8 @@ export function SchedulePage({
 
   return (
     <section className="principal-surface" aria-labelledby="schedule-page-title">
-      <div className="page-header">
-        <div className="page-header-text">
+      <div className="page-header page-header-mobile-action">
+        <div className="page-header-text mobile-hidden">
           <h1 id="schedule-page-title" className="page-title">
             Horario
           </h1>

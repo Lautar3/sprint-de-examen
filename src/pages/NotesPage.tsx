@@ -158,8 +158,8 @@ export function NotesPage({
       aria-labelledby="notes-page-title"
       onContextMenu={handleEmptyContextMenu}
     >
-      <div className="page-header">
-        <div className="page-header-text">
+      <div className="page-header page-header-mobile-action">
+        <div className="page-header-text mobile-hidden">
           <h1 id="notes-page-title" className="page-title">
             Notas personales
           </h1>

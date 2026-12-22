@@ -42,6 +42,16 @@ type SubjectModalState =
   | { open: true; mode: 'create'; initialDate?: string }
   | { open: true; mode: 'edit'; subject: Subject };
 
+const PATTERN_STORAGE_KEY = 'sprint_examen_bg_pattern';
+
+function readInitialPatternEnabled(): boolean {
+  try {
+    return localStorage.getItem(PATTERN_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 export function App() {
   const { theme, toggleTheme } = useTheme();
   const { user, loading: authLoading, isGuest } = useAuth();
@@ -122,10 +132,19 @@ export function App() {
   const [modalState, setModalState] = useState<SubjectModalState>({ open: false });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
+  const [showPattern, setShowPattern] = useState<boolean>(readInitialPatternEnabled);
   const [showTutorialOnStart, setShowTutorialOnStart] = useState<boolean>(
     () => !readHideTutorialPreference()
   );
   const hasAutoLaunchedTourRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PATTERN_STORAGE_KEY, String(showPattern));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [showPattern]);
 
   // Reset open route & modal cleanly when switching user / guest / signing out
   useEffect(() => {
@@ -216,10 +235,12 @@ export function App() {
       onSelectTab={handleSelectTab}
       theme={theme}
       onToggleTheme={toggleTheme}
+      showPattern={showPattern}
       onOpenSettings={() => setIsSettingsOpen(true)}
       pwaInstall={pwaInstall}
       syncStatus={syncStatus}
       fullBleed={isWhiteboardOpen}
+      hideMobileBottomNav={isWhiteboardOpen}
     >
       {isLoading ? (
         <div className="surface-card empty-state">
@@ -395,6 +416,8 @@ export function App() {
         <SettingsModal
           theme={theme}
           onToggleTheme={toggleTheme}
+          showPattern={showPattern}
+          onTogglePattern={() => setShowPattern((prev) => !prev)}
           showTutorialOnStart={showTutorialOnStart}
           onToggleShowTutorialOnStart={(nextShow) => {
             setShowTutorialOnStart(nextShow);

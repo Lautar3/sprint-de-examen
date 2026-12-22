@@ -183,7 +183,7 @@ export function StatsPage({
 
   return (
     <section aria-labelledby="stats-title">
-      <div className="page-header">
+      <div className="page-header mobile-hidden">
         <div className="page-header-text">
           <h1 id="stats-title" className="page-title">
             Estadísticas de estudio
@@ -461,77 +461,129 @@ export function StatsPage({
             {analytics.subjectRows.length === 0 ? (
               <p className="page-subtitle">Todavía no tenés materias cargadas.</p>
             ) : (
-              <div className="perf-table-wrap">
-                <table className="perf-table">
-                  <thead>
-                    <tr>
-                      <th>Materia</th>
-                      <th className="is-right">Horas</th>
-                      <th className="is-right">Sprints</th>
-                      <th>Progreso</th>
-                      <th className="is-right">Examen</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {analytics.subjectRows.map(
-                      ({ subject, seconds, sprints, progress, countdown, tone }) => (
-                        <tr
-                          key={subject.id}
-                          tabIndex={0}
-                          onClick={() => onSelectSubject(subject.id)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              onSelectSubject(subject.id);
-                            }
-                          }}
-                        >
-                          <td>
-                            <div className="perf-subject-cell">
-                              <span
-                                className={`status-dot ${
-                                  tone === 'accent' ? 'done' : tone
-                                }`}
-                                aria-hidden="true"
-                              />
-                              <span className="perf-subject-name">
-                                {subject.name}
-                              </span>
-                              {subject.archived && (
-                                <span className="perf-archived-tag">Archivada</span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="is-right mono-num">
-                            {formatMinutesCompact(seconds)}
-                          </td>
-                          <td className="is-right mono-num">{sprints}</td>
-                          <td>
-                            <div className="perf-progress-cell">
-                              <div className="perf-progress-bar">
-                                <ProgressBar
-                                  percent={progress.donePercent}
-                                  ariaLabel={`Progreso de ${subject.name}`}
+              <>
+                <div className="perf-table-wrap mobile-hidden">
+                  <table className="perf-table">
+                    <thead>
+                      <tr>
+                        <th>Materia</th>
+                        <th className="is-right">Horas</th>
+                        <th className="is-right">Sprints</th>
+                        <th>Progreso</th>
+                        <th className="is-right">Examen</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.subjectRows.map(
+                        ({ subject, seconds, sprints, progress, countdown, tone }) => (
+                          <tr
+                            key={subject.id}
+                            tabIndex={0}
+                            onClick={() => onSelectSubject(subject.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                onSelectSubject(subject.id);
+                              }
+                            }}
+                          >
+                            <td>
+                              <div className="perf-subject-cell">
+                                <span
+                                  className={`status-dot ${
+                                    tone === 'accent' ? 'done' : tone
+                                  }`}
+                                  aria-hidden="true"
                                 />
+                                <span className="perf-subject-name">
+                                  {subject.name}
+                                </span>
+                                {subject.archived && (
+                                  <span className="perf-archived-tag">Archivada</span>
+                                )}
                               </div>
-                              <span className="mono-num" style={{ fontSize: 12, fontWeight: 700 }}>
-                                {progress.donePercent}%
+                            </td>
+                            <td className="is-right mono-num">
+                              {formatMinutesCompact(seconds)}
+                            </td>
+                            <td className="is-right mono-num">{sprints}</td>
+                            <td>
+                              <div className="perf-progress-cell">
+                                <div className="perf-progress-bar">
+                                  <ProgressBar
+                                    percent={progress.donePercent}
+                                    ariaLabel={`Progreso de ${subject.name}`}
+                                  />
+                                </div>
+                                <span
+                                  className="mono-num"
+                                  style={{ fontSize: 12, fontWeight: 700 }}
+                                >
+                                  {progress.donePercent}%
+                                </span>
+                              </div>
+                            </td>
+                            <td className="is-right">
+                              <span
+                                className={`countdown-pill urgency-${countdown.urgency}`}
+                              >
+                                {countdown.label}
                               </span>
-                            </div>
-                          </td>
-                          <td className="is-right">
+                            </td>
+                          </tr>
+                        )
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Clean List (zero horizontal overflow) */}
+                <div className="perf-mobile-list">
+                  {analytics.subjectRows.map(
+                    ({ subject, seconds, sprints, progress, tone }) => (
+                      <button
+                        key={subject.id}
+                        type="button"
+                        className="perf-mobile-item"
+                        onClick={() => onSelectSubject(subject.id)}
+                      >
+                        <div className="perf-mobile-top">
+                          <div className="perf-mobile-title-wrap">
                             <span
-                              className={`countdown-pill urgency-${countdown.urgency}`}
-                            >
-                              {countdown.label}
+                              className={`status-dot ${
+                                tone === 'accent' ? 'done' : tone
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="perf-mobile-name">
+                              {subject.name}
                             </span>
-                          </td>
-                        </tr>
-                      )
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                            {subject.archived && (
+                              <span className="perf-archived-tag">Archivada</span>
+                            )}
+                          </div>
+                          <span className="perf-mobile-pct mono-num">
+                            {progress.donePercent}%
+                          </span>
+                        </div>
+
+                        <div className="perf-mobile-bottom">
+                          <div className="perf-mobile-bar">
+                            <ProgressBar
+                              percent={progress.donePercent}
+                              ariaLabel={`Progreso de ${subject.name}`}
+                            />
+                          </div>
+                          <span className="perf-mobile-meta mono-num">
+                            {formatMinutesCompact(seconds)} · {sprints}{' '}
+                            {sprints === 1 ? 'sprint' : 'sprints'}
+                          </span>
+                        </div>
+                      </button>
+                    )
+                  )}
+                </div>
+              </>
             )}
           </div>
         </div>

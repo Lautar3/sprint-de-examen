@@ -20,6 +20,8 @@ import { ModalPortal } from './ModalPortal';
 interface SettingsModalProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
+  showPattern: boolean;
+  onTogglePattern: () => void;
   showTutorialOnStart: boolean;
   onToggleShowTutorialOnStart: (nextShow: boolean) => void;
   onStartTutorialNow: () => void;
@@ -30,6 +32,8 @@ interface SettingsModalProps {
 export function SettingsModal({
   theme,
   onToggleTheme,
+  showPattern,
+  onTogglePattern,
   showTutorialOnStart,
   onToggleShowTutorialOnStart,
   onStartTutorialNow,
@@ -168,6 +172,25 @@ export function SettingsModal({
             >
               <Moon size={17} strokeWidth={1.85} />
               <span>Tema Oscuro</span>
+            </button>
+          </div>
+
+          <div className="pdf-toggle-row">
+            <div>
+              <div className="form-label">Trama botánica de fondo</div>
+              <div className="form-helper">
+                Mostrar u ocultar las ilustraciones suaves del fondo.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showPattern}
+              aria-label="Trama botánica de fondo"
+              className={`cozy-switch ${showPattern ? 'is-on' : ''}`}
+              onClick={onTogglePattern}
+            >
+              <span className="cozy-switch-thumb" />
             </button>
           </div>
         </section>

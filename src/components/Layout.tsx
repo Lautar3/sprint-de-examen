@@ -14,7 +14,6 @@ import {
   Settings,
   Sprout,
   Sun,
-  Trees,
   UserRound,
   WifiOff,
 } from 'lucide-react';
@@ -30,15 +29,16 @@ interface LayoutProps {
   onSelectTab: (tab: NavTab) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  showPattern: boolean;
   onOpenSettings: () => void;
   pwaInstall: PWAInstallState;
   syncStatus: NetworkSyncStatus;
   fullBleed?: boolean;
+  hideMobileBottomNav?: boolean;
   children: ReactNode;
 }
 
 const SIDEBAR_STORAGE_KEY = 'sprint_examen_sidebar_collapsed';
-const PATTERN_STORAGE_KEY = 'sprint_examen_bg_pattern';
 
 const NAV_ITEMS: {
   id: NavTab;
@@ -95,30 +95,21 @@ function readInitialCollapsed(): boolean {
   }
 }
 
-function readInitialPatternEnabled(): boolean {
-  try {
-    return localStorage.getItem(PATTERN_STORAGE_KEY) !== 'false';
-  } catch {
-    return true;
-  }
-}
-
 export function Layout({
   activeTab,
   onSelectTab,
   theme,
   onToggleTheme,
+  showPattern,
   onOpenSettings,
   pwaInstall,
   syncStatus,
   fullBleed = false,
+  hideMobileBottomNav = false,
   children,
 }: LayoutProps) {
   const { user, isGuest, signOut, isSupabaseConfigured } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState<boolean>(readInitialCollapsed);
-  const [showPattern, setShowPattern] = useState<boolean>(
-    readInitialPatternEnabled
-  );
   const [avatarFailed, setAvatarFailed] = useState<boolean>(false);
   const isDark = theme === 'dark';
 
@@ -136,20 +127,8 @@ export function Layout({
     }
   }, [isCollapsed]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(PATTERN_STORAGE_KEY, String(showPattern));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [showPattern]);
-
   const toggleSidebar = () => setIsCollapsed((prev) => !prev);
-  const togglePattern = () => setShowPattern((prev) => !prev);
   const themeLabel = isDark ? 'Tema Claro' : 'Tema Oscuro';
-  const patternTooltip = showPattern
-    ? 'Trama de fondo (activada)'
-    : 'Trama de fondo (desactivada)';
 
   const showAvatarImage = Boolean(user && avatarUrl && !avatarFailed);
 
@@ -346,18 +325,6 @@ export function Layout({
 
           <button
             type="button"
-            className={`pattern-toggle-btn ${showPattern ? 'is-active' : ''}`}
-            onClick={togglePattern}
-            aria-pressed={showPattern}
-            aria-label={patternTooltip}
-            title="Trama de fondo"
-            data-tooltip={isCollapsed ? 'Trama de fondo' : undefined}
-          >
-            <Trees size={17} strokeWidth={1.75} />
-          </button>
-
-          <button
-            type="button"
             className="settings-toggle-btn"
             onClick={onOpenSettings}
             aria-label="Ajustes"
@@ -413,17 +380,6 @@ export function Layout({
               </button>
             )
           )}
-
-          <button
-            type="button"
-            className={`pattern-toggle-compact ${showPattern ? 'is-active' : ''}`}
-            onClick={togglePattern}
-            aria-pressed={showPattern}
-            aria-label={patternTooltip}
-            title="Trama de fondo"
-          >
-            <Trees size={16} strokeWidth={1.75} />
-          </button>
 
           <button
             type="button"
@@ -485,25 +441,27 @@ export function Layout({
         </div>
       </main>
 
-      {/* Mobile Fixed Bottom Navigation (< 768px) */}
-      <nav className="bottom-nav" aria-label="Navegación móvil">
-        {NAV_ITEMS.map(({ id, label, tourId, icon: Icon }) => {
-          const isActive = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              className={`bottom-nav-btn ${isActive ? 'is-active' : ''}`}
-              onClick={() => onSelectTab(id)}
-              aria-current={isActive ? 'page' : undefined}
-              data-tour={tourId}
-            >
-              <Icon size={20} strokeWidth={1.75} />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {/* Mobile Fixed Bottom Navigation (< 768px, hidden while a notebook is open fullscreen) */}
+      {!hideMobileBottomNav && (
+        <nav className="bottom-nav" aria-label="Navegación móvil">
+          {NAV_ITEMS.map(({ id, label, tourId, icon: Icon }) => {
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`bottom-nav-btn ${isActive ? 'is-active' : ''}`}
+                onClick={() => onSelectTab(id)}
+                aria-current={isActive ? 'page' : undefined}
+                data-tour={tourId}
+              >
+                <Icon size={20} strokeWidth={1.75} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

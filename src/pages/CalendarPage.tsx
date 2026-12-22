@@ -313,8 +313,8 @@ export function CalendarPage({
   return (
     <section aria-labelledby="calendar-title">
       {/* Clean Human Header */}
-      <div className="page-header">
-        <div className="page-header-text">
+      <div className="page-header page-header-mobile-action">
+        <div className="page-header-text mobile-hidden">
           <h1 id="calendar-title" className="page-title">
             Calendario y agenda
           </h1>
@@ -462,7 +462,6 @@ export function CalendarPage({
                 Personal
               </span>
             </div>
-            <span>Clic derecho en un día para agendar</span>
           </div>
         </div>
 
@@ -472,49 +471,17 @@ export function CalendarPage({
           <div className="surface-card day-detail-card">
             <div className="card-header">
               <h2 className="card-title">Detalle del día</h2>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span className="card-meta">
-                  {formatDatePickerDisplay(selectedDate)}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-soft btn-icon-sm"
-                  style={{ width: 26, height: 26, borderRadius: 999 }}
-                  title="Agregar evento en esta fecha"
-                  aria-label="Agregar evento en esta fecha"
-                  onClick={() =>
-                    setEventModal({
-                      open: true,
-                      mode: 'create',
-                      date: selectedDate,
-                    })
-                  }
-                >
-                  <Plus size={13} strokeWidth={2} />
-                </button>
-              </div>
+              <span className="card-meta">
+                {formatDatePickerDisplay(selectedDate)}
+              </span>
             </div>
 
             {!hasSelectedDayItems ? (
               <div className="day-detail-empty">
                 <p className="day-detail-empty-text">
                   No hay eventos programados para el{' '}
-                  <strong>{formatDayAndMonthLong(selectedDate)}</strong>
+                  <strong>{formatDayAndMonthLong(selectedDate)}</strong>.
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() =>
-                    setEventModal({
-                      open: true,
-                      mode: 'create',
-                      date: selectedDate,
-                    })
-                  }
-                >
-                  <Plus size={14} strokeWidth={1.75} />
-                  <span>Agregar evento</span>
-                </button>
               </div>
             ) : (
               <div className="day-detail-list">

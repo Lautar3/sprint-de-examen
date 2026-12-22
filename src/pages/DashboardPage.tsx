@@ -292,8 +292,8 @@ export function DashboardPage({
       aria-labelledby="dashboard-title"
       onContextMenu={handleEmptyAreaContextMenu}
     >
-      {/* Clean Human Header */}
-      <div className="page-header">
+      {/* Clean Human Header (desktop only; bottom nav indicates active section on mobile) */}
+      <div className="page-header mobile-hidden">
         <div className="page-header-text">
           <h1 id="dashboard-title" className="page-title">
             Próximos parciales
@@ -361,8 +361,9 @@ export function DashboardPage({
                 </div>
                 <h2 className="empty-state-title">No tenés materias archivadas</h2>
                 <p className="empty-state-desc">
-                  Usá clic derecho o el botón de tres puntos sobre cualquier materia
-                  para archivarla sin perder sus temas ni tus estadísticas.
+                  Usá <span className="mobile-hidden">clic derecho o </span>el botón
+                  de tres puntos sobre cualquier materia para archivarla sin perder
+                  sus temas ni tus estadísticas.
                 </p>
               </div>
             ) : (
@@ -443,79 +444,81 @@ export function DashboardPage({
               <span className="card-meta">{todayShortLabel}</span>
             </div>
 
-            <div className="today-kpi-row">
-              <div className="today-kpi-box">
-                <span className="today-kpi-value">
+            <div className="today-kpi-strip">
+              <div className="today-kpi-stat">
+                <span className="today-kpi-value mono-num">
                   {formatMinutesCompact(todayStats.todaySeconds)}
                 </span>
                 <span className="today-kpi-label">Tiempo</span>
               </div>
-              <div className="today-kpi-box">
-                <span className="today-kpi-value">{todayStats.todaySprints}</span>
+              <span className="today-kpi-sep" aria-hidden="true">
+                ·
+              </span>
+              <div className="today-kpi-stat">
+                <span className="today-kpi-value mono-num">
+                  {todayStats.todaySprints}
+                </span>
                 <span className="today-kpi-label">Sprints</span>
               </div>
-              <div className="today-kpi-box is-honey">
-                <span className="today-kpi-value">{todayStats.currentStreak}d</span>
+              <span className="today-kpi-sep" aria-hidden="true">
+                ·
+              </span>
+              <div className="today-kpi-stat is-honey">
+                <span className="today-kpi-value mono-num">
+                  {todayStats.currentStreak}d
+                </span>
                 <span className="today-kpi-label">Racha</span>
               </div>
             </div>
           </div>
 
-          {/* Widget 2: Próximo sprint sugerido */}
-          <div className="surface-card rail-widget">
-            <div className="card-header">
-              <h2 className="card-title">Próximo sprint</h2>
-              {suggestedSprint && (
+          {/* Widget 2: Próximo sprint sugerido (only shown if there is an actual pending topic) */}
+          {suggestedSprint && (
+            <div className="surface-card rail-widget">
+              <div className="card-header">
+                <h2 className="card-title">Próximo sprint</h2>
                 <span
                   className={`countdown-pill urgency-${suggestedSprint.countdown.urgency}`}
                 >
                   {suggestedSprint.countdown.label}
                 </span>
-              )}
+              </div>
+
+              <div className="suggested-sprint-box">
+                <span className="suggested-subject-name">
+                  {suggestedSprint.subject.name}
+                </span>
+                <span className="suggested-topic-line">
+                  {suggestedSprint.topic.title}
+                </span>
+                <span className="suggested-pending-meta">
+                  <span
+                    className={`status-dot ${suggestedSprint.topic.status}`}
+                    aria-hidden="true"
+                  />
+                  <span className="mono-num">{suggestedSprint.pendingCount}</span>{' '}
+                  {suggestedSprint.pendingCount === 1
+                    ? 'tema pendiente'
+                    : 'temas pendientes'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ width: '100%' }}
+                onClick={() =>
+                  onStartSprint(
+                    suggestedSprint.subject.id,
+                    suggestedSprint.topic.id
+                  )
+                }
+              >
+                <Play size={14} strokeWidth={1.75} />
+                <span>Iniciar sprint ahora</span>
+              </button>
             </div>
-
-            {suggestedSprint ? (
-              <>
-                <div className="suggested-sprint-box">
-                  <span className="suggested-subject-name">
-                    {suggestedSprint.subject.name}
-                  </span>
-                  <span className="suggested-topic-line">
-                    {suggestedSprint.topic.title}
-                  </span>
-                  <span className="suggested-pending-meta">
-                    <span
-                      className={`status-dot ${suggestedSprint.topic.status}`}
-                      aria-hidden="true"
-                    />
-                    <span className="mono-num">{suggestedSprint.pendingCount}</span>{' '}
-                    {suggestedSprint.pendingCount === 1
-                      ? 'tema pendiente'
-                      : 'temas pendientes'}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ width: '100%' }}
-                  onClick={() =>
-                    onStartSprint(
-                      suggestedSprint.subject.id,
-                      suggestedSprint.topic.id
-                    )
-                  }
-                >
-                  <Play size={14} strokeWidth={1.75} />
-                  <span>Iniciar sprint ahora</span>
-                </button>
-              </>
-            ) : (
-              <p className="page-subtitle">
-                ¡Todo al día! No tenés temas pendientes en tus materias activas.
-              </p>
-            )}
-          </div>
+          )}
 
           {/* Widget 3: Próximos eventos */}
           <div className="surface-card rail-widget">

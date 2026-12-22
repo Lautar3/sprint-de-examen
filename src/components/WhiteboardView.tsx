@@ -1820,16 +1820,18 @@ export function WhiteboardView({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* Floating Top Bar */}
+      {/* Floating Top Bar (dedicated compact row on mobile, floating capsule on desktop) */}
       <header className="wb-topbar">
         <div className="wb-topbar-left">
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary btn-sm wb-back-btn"
+            aria-label="Volver a Notas"
+            title="Volver a Notas"
             onClick={() => void handleBackToNotes()}
           >
             <ArrowLeft size={15} strokeWidth={1.75} />
-            <span>Volver a Notas</span>
+            <span className="wb-back-label">Volver a Notas</span>
           </button>
 
           {isEditingTitle ? (
@@ -1866,7 +1868,7 @@ export function WhiteboardView({
         {/* Center / Right Controls: Layout Mode + Save + Theme + Export PDF */}
         <div className="wb-topbar-right">
           <div
-            className="segmented-control"
+            className="segmented-control wb-mode-toggle"
             role="tablist"
             aria-label="Modo de diseño de pizarra"
           >
@@ -1879,7 +1881,7 @@ export function WhiteboardView({
               }`}
               onClick={() => handleSwitchLayoutMode('free')}
             >
-              Lienzo libre
+              Lienzo<span className="mobile-hidden"> libre</span>
             </button>
             <button
               type="button"
@@ -1894,7 +1896,7 @@ export function WhiteboardView({
             </button>
           </div>
 
-          <span className="wb-save-status" aria-live="polite">
+          <span className="wb-save-status mobile-hidden" aria-live="polite">
             {saveState === 'saving' ? (
               'Guardando...'
             ) : (
@@ -1910,6 +1912,8 @@ export function WhiteboardView({
             <button
               type="button"
               className="wb-theme-trigger"
+              aria-label="Tema de la pizarra"
+              title="Tema de la pizarra"
               onClick={() =>
                 setOpenPopover((prev) => (prev === 'theme' ? null : 'theme'))
               }
@@ -1921,7 +1925,7 @@ export function WhiteboardView({
                 aria-hidden="true"
               />
               <span className="wb-theme-label">{themeConfig.label}</span>
-              <Palette size={14} strokeWidth={1.75} />
+              <Palette size={14} strokeWidth={1.75} className="wb-theme-palette-icon" />
             </button>
 
             {openPopover === 'theme' && (
@@ -1959,7 +1963,9 @@ export function WhiteboardView({
 
           <button
             type="button"
-            className="btn btn-soft btn-sm"
+            className="btn btn-soft btn-sm wb-export-btn"
+            aria-label="Exportar PDF"
+            title="Exportar PDF"
             onClick={() => {
               setOpenPopover(null);
               setShowExportModal(true);
@@ -1971,6 +1977,8 @@ export function WhiteboardView({
         </div>
       </header>
 
+      {/* Canvas Area (sits cleanly below header on mobile, full-bleed on desktop) */}
+      <div className="wb-canvas-area">
       {/* Floating Left Vertical Toolbar */}
       <aside className="wb-toolbar" aria-label="Herramientas de pizarra">
         <button
@@ -2877,11 +2885,14 @@ export function WhiteboardView({
             stageW > 220
               ? Math.min(stageW - 110, Math.max(110, rawLeft))
               : rawLeft;
+          const isMobileViewport =
+            typeof window !== 'undefined' && window.innerWidth < 768;
+          const topSafeMin = isMobileViewport ? 12 : 76;
           const preferredTop =
-            screenTop >= 140 ? screenTop - 74 : screenBottom + 18;
+            screenTop >= topSafeMin + 64 ? screenTop - 74 : screenBottom + 18;
           const clampedTop =
             stageH > 160
-              ? Math.min(stageH - 64, Math.max(76, preferredTop))
+              ? Math.min(stageH - 64, Math.max(topSafeMin, preferredTop))
               : preferredTop;
 
           return (
@@ -2955,6 +2966,7 @@ export function WhiteboardView({
         >
           <Plus size={15} strokeWidth={1.75} />
         </button>
+      </div>
       </div>
 
       {showClearConfirm && (
