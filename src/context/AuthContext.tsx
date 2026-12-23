@@ -20,6 +20,20 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const GUEST_STORAGE_KEY = 'sprint_examen_guest_mode';
 
+function hasRecoveryParamsInUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hash = window.location.hash.toLowerCase();
+  const search = window.location.search.toLowerCase();
+  return hash.includes('type=recovery') || search.includes('type=recovery');
+}
+
+function clearRecoveryParamsFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  if (hasRecoveryParamsInUrl()) {
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+}
+
 function readStoredGuest(): boolean {
   try {
     return localStorage.getItem(GUEST_STORAGE_KEY) === 'true';
@@ -108,6 +122,20 @@ function translateAuthError(message?: string, code?: string): string {
   }
 
   if (
+    normalized.includes('same_password') ||
+    normalized.includes('different from the old password')
+  ) {
+    return 'La nueva contraseña debe ser diferente a la anterior.';
+  }
+
+  if (
+    normalized.includes('otp_expired') ||
+    normalized.includes('expired')
+  ) {
+    return 'El enlace de recuperación venció. Solicitá uno nuevo.';
+  }
+
+  if (
     normalized.includes('failed to fetch') ||
     normalized.includes('network')
   ) {
@@ -126,6 +154,7 @@ export interface AuthContextValue {
   user: User | null;
   loading: boolean;
   isGuest: boolean;
+  isPasswordRecovery: boolean;
   isSupabaseConfigured: boolean;
   authError: string | null;
   clearAuthError: () => void;
@@ -137,6 +166,9 @@ export interface AuthContextValue {
     password: string,
     name?: string
   ) => Promise<AuthActionResult>;
+  requestPasswordReset: (email: string) => Promise<AuthActionResult>;
+  updatePassword: (newPassword: string) => Promise<AuthActionResult>;
+  finishPasswordRecovery: () => void;
   continueAsGuest: () => void;
   signOut: () => Promise<void>;
 }
@@ -149,6 +181,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const [isGuest, setIsGuest] = useState<boolean>(readStoredGuest);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(
+    hasRecoveryParamsInUrl
+  );
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -213,6 +248,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isMounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       const nextUser = session?.user ?? null;
       if (nextUser) {
         saveCachedUser(nextUser);
@@ -221,6 +259,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsGuest(false);
         writeStoredGuest(false);
       } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
         clearCachedUser();
         setUser(null);
       } else if (!isNavigatorOnline()) {
@@ -407,14 +446,105 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<AuthActionResult> => {
+      setAuthError(null);
+      const trimmedEmail = email.trim();
+
+      if (!EMAIL_REGEX.test(trimmedEmail)) {
+        const msg = 'Ingresá un correo válido.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      if (!supabase) {
+        const msg =
+          'La sincronización en la nube no está configurada en este entorno.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
+        redirectTo: window.location.origin,
+      });
+
+      if (error) {
+        console.error(
+          '[Auth] Error al solicitar recuperación de contraseña:',
+          error.message
+        );
+        const friendly = translateAuthError(error.message, error.code);
+        setAuthError(friendly);
+        return { error: friendly };
+      }
+
+      return {
+        error: null,
+        info: 'Te enviamos un enlace a tu correo para restablecer tu contraseña. Revisá tu bandeja de entrada o la carpeta de spam.',
+      };
+    },
+    []
+  );
+
+  const updatePassword = useCallback(
+    async (newPassword: string): Promise<AuthActionResult> => {
+      setAuthError(null);
+
+      if (newPassword.length < 6) {
+        const msg = 'La contraseña debe tener al menos 6 caracteres.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      if (!supabase) {
+        const msg =
+          'La sincronización en la nube no está configurada en este entorno.';
+        setAuthError(msg);
+        return { error: msg };
+      }
+
+      const { data, error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (error) {
+        console.error('[Auth] Error al actualizar contraseña:', error.message);
+        const friendly = translateAuthError(error.message, error.code);
+        setAuthError(friendly);
+        return { error: friendly };
+      }
+
+      if (data.user) {
+        saveCachedUser(data.user);
+        setUser(data.user);
+      }
+      clearRecoveryParamsFromUrl();
+
+      return {
+        error: null,
+        info: '¡Tu contraseña se actualizó con éxito! Ya podés entrar a Brotea.',
+      };
+    },
+    []
+  );
+
+  const finishPasswordRecovery = useCallback(() => {
+    clearRecoveryParamsFromUrl();
+    setAuthError(null);
+    setIsPasswordRecovery(false);
+  }, []);
+
   const continueAsGuest = useCallback(() => {
     setAuthError(null);
+    setIsPasswordRecovery(false);
     setIsGuest(true);
     writeStoredGuest(true);
   }, []);
 
   const signOut = useCallback(async () => {
     setAuthError(null);
+    setIsPasswordRecovery(false);
+    clearRecoveryParamsFromUrl();
     setIsGuest(false);
     writeStoredGuest(false);
 
@@ -439,6 +569,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       isGuest,
+      isPasswordRecovery,
       isSupabaseConfigured,
       authError,
       clearAuthError,
@@ -446,6 +577,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGitHub,
       signInWithEmail,
       signUpWithEmail,
+      requestPasswordReset,
+      updatePassword,
+      finishPasswordRecovery,
       continueAsGuest,
       signOut,
     }),
@@ -453,12 +587,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       isGuest,
+      isPasswordRecovery,
       authError,
       clearAuthError,
       signInWithGoogle,
       signInWithGitHub,
       signInWithEmail,
       signUpWithEmail,
+      requestPasswordReset,
+      updatePassword,
+      finishPasswordRecovery,
       continueAsGuest,
       signOut,
     ]

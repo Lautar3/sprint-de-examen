@@ -54,10 +54,11 @@ function readInitialPatternEnabled(): boolean {
 
 export function App() {
   const { theme, toggleTheme } = useTheme();
-  const { user, loading: authLoading, isGuest } = useAuth();
+  const { user, loading: authLoading, isGuest, isPasswordRecovery } = useAuth();
 
   const isAuthenticated = Boolean(user);
-  const isWorkspaceEnabled = !authLoading && (isAuthenticated || isGuest);
+  const isWorkspaceEnabled =
+    !authLoading && !isPasswordRecovery && (isAuthenticated || isGuest);
   const activeUserId = user?.id ?? null;
 
   const {
@@ -202,7 +203,7 @@ export function App() {
     );
   }
 
-  if (!user && !isGuest) {
+  if (isPasswordRecovery || (!user && !isGuest)) {
     return <AuthScreen theme={theme} onToggleTheme={toggleTheme} />;
   }
 
