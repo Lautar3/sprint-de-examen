@@ -12,7 +12,6 @@ import {
   NotebookPen,
   RefreshCw,
   Settings,
-  Sprout,
   Sun,
   UserRound,
   WifiOff,
@@ -22,6 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import type { NetworkSyncStatus } from '../hooks/useOnlineSync';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { NavTab, ThemeMode } from '../types/exam';
+import { CactusMascot } from './CactusMascot';
 import { InstallBanner } from './InstallBanner';
 
 interface LayoutProps {
@@ -207,7 +207,7 @@ export function Layout({
               onClick={() => onSelectTab('dashboard')}
             >
               <span className="brand-icon" aria-hidden="true">
-                <Sprout size={17} strokeWidth={1.75} />
+                <CactusMascot size={32} animated />
               </span>
               <span className="brand-title">Brotea</span>
             </button>
@@ -348,7 +348,7 @@ export function Layout({
           onClick={() => onSelectTab('dashboard')}
         >
           <span className="brand-icon" aria-hidden="true">
-            <Sprout size={18} strokeWidth={1.75} />
+            <CactusMascot size={30} animated />
           </span>
           <span className="brand-title">Brotea</span>
         </button>

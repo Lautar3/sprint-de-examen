@@ -1,13 +1,18 @@
 interface CactusMascotProps {
   size?: number;
   className?: string;
+  animated?: boolean;
 }
 
 /**
  * Friendly flat/organic vector cactus mascot for Brotea.
  * Sage green body (#6B905C), smiling face with rosy cheeks, and a delicate pink flower (#E58CA4) on top.
  */
-export function CactusMascot({ size = 84, className = '' }: CactusMascotProps) {
+export function CactusMascot({
+  size = 84,
+  className = '',
+  animated = true,
+}: CactusMascotProps) {
   return (
     <svg
       width={size}
@@ -15,7 +20,7 @@ export function CactusMascot({ size = 84, className = '' }: CactusMascotProps) {
       viewBox="0 0 120 120"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={`cactus-mascot ${className}`.trim()}
+      className={`cactus-mascot ${animated ? 'is-animated' : ''} ${className}`.trim()}
       aria-hidden="true"
       focusable="false"
     >
@@ -96,12 +101,14 @@ export function CactusMascot({ size = 84, className = '' }: CactusMascotProps) {
         opacity="0.35"
       />
 
-      {/* Expressive friendly eyes */}
-      <circle cx="50" cy="56" r="3.6" fill="#3A2E25" />
-      <circle cx="70" cy="56" r="3.6" fill="#3A2E25" />
-      {/* Eye sparkles */}
-      <circle cx="48.8" cy="54.7" r="1.25" fill="#FBF8F1" />
-      <circle cx="68.8" cy="54.7" r="1.25" fill="#FBF8F1" />
+      {/* Expressive friendly eyes (gentle occasional blink) */}
+      <g className="cactus-eyes">
+        <circle cx="50" cy="56" r="3.6" fill="#3A2E25" />
+        <circle cx="70" cy="56" r="3.6" fill="#3A2E25" />
+        {/* Eye sparkles */}
+        <circle cx="48.8" cy="54.7" r="1.25" fill="#FBF8F1" />
+        <circle cx="68.8" cy="54.7" r="1.25" fill="#FBF8F1" />
+      </g>
 
       {/* Rosy cheeks */}
       <ellipse cx="43.5" cy="62" rx="4.2" ry="2.6" fill="#E58CA4" opacity="0.65" />
