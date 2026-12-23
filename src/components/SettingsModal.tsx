@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Download,
+  Heart,
   LogIn,
   LogOut,
   Moon,
@@ -18,6 +19,7 @@ import type { ThemeMode } from '../types/exam';
 import { playStudyCompleteSound, unlockAudio } from '../utils/pomodoroSound';
 import { CactusMascot } from './CactusMascot';
 import { ModalPortal } from './ModalPortal';
+import { SupportModal } from './SupportModal';
 
 interface SettingsModalProps {
   theme: ThemeMode;
@@ -48,6 +50,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const { user, isGuest, signOut, isSupabaseConfigured } = useAuth();
   const [showInstallHint, setShowInstallHint] = useState(false);
+  const [showSupportModal, setShowSupportModal] = useState(false);
   const isDark = theme === 'dark';
 
   const meta = user?.user_metadata as Record<string, unknown> | undefined;
@@ -369,6 +372,37 @@ export function SettingsModal({
             )}
           </div>
         </section>
+
+        {/* 5. Apoyar el proyecto */}
+        <section className="settings-section" aria-labelledby="settings-support-heading">
+          <div className="settings-section-head">
+            <h3 id="settings-support-heading" className="settings-section-title">
+              Proyecto
+            </h3>
+          </div>
+
+          <div className="settings-account-card">
+            <div className="settings-account-left">
+              <span className="support-option-icon is-honey" aria-hidden="true">
+                <Heart size={15} strokeWidth={2} />
+              </span>
+              <div className="settings-account-info">
+                <span className="settings-item-title">Apoyar a Brotea</span>
+                <span className="settings-item-desc">
+                  Gratis y sin publicidad · Cafecito o Mercado Pago
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => setShowSupportModal(true)}
+            >
+              <span>Ver opciones</span>
+            </button>
+          </div>
+        </section>
       </div>
 
       <div className="modal-footer">
@@ -376,6 +410,10 @@ export function SettingsModal({
           Listo
         </button>
       </div>
+
+      {showSupportModal && (
+        <SupportModal onClose={() => setShowSupportModal(false)} />
+      )}
     </ModalPortal>
   );
 }

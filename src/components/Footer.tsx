@@ -1,11 +1,15 @@
-import { Github, Instagram, Mail } from 'lucide-react';
+import { useState } from 'react';
+import { Github, Heart, Instagram, Mail } from 'lucide-react';
 import { CactusMascot } from './CactusMascot';
+import { SupportModal } from './SupportModal';
 
 const GITHUB_URL = 'https://github.com/Lautar3';
 const INSTAGRAM_URL = 'https://www.instagram.com/lautar3/';
 const CONTACT_EMAIL = 'lautarojuarezz1122003@gmail.com';
 
 export function Footer() {
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
+
   return (
     <footer className="app-footer" aria-label="Información de pie de página">
       <div className="app-footer-inner">
@@ -32,6 +36,15 @@ export function Footer() {
 
           {/* Right: Social & Contact Icon Links */}
           <div className="app-footer-socials" aria-label="Redes y contacto">
+            <button
+              type="button"
+              className="app-footer-support-btn"
+              onClick={() => setIsSupportOpen(true)}
+            >
+              <Heart size={14} strokeWidth={2} />
+              <span>Apoyar</span>
+            </button>
+
             <a
               href={GITHUB_URL}
               target="_blank"
@@ -72,6 +85,10 @@ export function Footer() {
           </p>
         </div>
       </div>
+
+      {isSupportOpen && (
+        <SupportModal onClose={() => setIsSupportOpen(false)} />
+      )}
     </footer>
   );
 }
