@@ -9,6 +9,8 @@ import {
   RotateCcw,
   SkipForward,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { ProgressBar } from '../components/ProgressBar';
 import { ModalPortal } from '../components/ModalPortal';
@@ -27,11 +29,18 @@ import {
   getLogDurationSeconds,
   pickNextSprintTopic,
 } from '../utils/dateUtils';
+import {
+  playBreakCompleteSound,
+  playStudyCompleteSound,
+  unlockAudio,
+} from '../utils/pomodoroSound';
 
 interface SprintSessionPageProps {
   subject: Subject;
   sprintLogs: SprintLog[];
   initialTopicId: string;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
   onExit: () => void;
   onRecordSprint: (input: RecordSprintInput) => Promise<void>;
   onUpdateTopicStatus: (
@@ -50,6 +59,8 @@ export function SprintSessionPage({
   subject,
   sprintLogs,
   initialTopicId,
+  soundEnabled,
+  onToggleSound,
   onExit,
   onRecordSprint,
   onUpdateTopicStatus,
@@ -71,6 +82,9 @@ export function SprintSessionPage({
 
   const handleFocusComplete = useCallback(
     (activeFocusSeconds: number) => {
+      if (soundEnabled) {
+        playStudyCompleteSound();
+      }
       if (!currentTopic) return;
       blockLoggedForCurrentTopicRef.current = true;
       void onRecordSprint({
@@ -81,8 +95,15 @@ export function SprintSessionPage({
       });
       setCompletedSecondsModal(activeFocusSeconds);
     },
-    [currentTopic, onRecordSprint, subject.id]
+    [currentTopic, onRecordSprint, soundEnabled, subject.id]
   );
+
+  const handleBreakComplete = useCallback(() => {
+    if (soundEnabled) {
+      playBreakCompleteSound();
+    }
+    setFeedbackBanner('¡Terminó el descanso! Cuando quieras, retomamos el próximo bloque.');
+  }, [soundEnabled]);
 
   const handleFocusSkip = useCallback(
     (activeFocusSeconds: number) => {
@@ -105,6 +126,7 @@ export function SprintSessionPage({
   const timer = useSprintTimer({
     initialConfig: subject.blockConfig,
     onFocusComplete: handleFocusComplete,
+    onBreakComplete: handleBreakComplete,
     onFocusSkip: handleFocusSkip,
   });
 
@@ -260,23 +282,53 @@ export function SprintSessionPage({
           <span>Volver a {subject.name}</span>
         </button>
 
-        <div className="preset-toggle" role="group" aria-label="Configuración de bloque">
-          {PRESETS.map((preset) => {
-            const isSelected =
-              timer.config.focusMinutes === preset.config.focusMinutes &&
-              timer.config.breakMinutes === preset.config.breakMinutes;
-            return (
-              <button
-                key={preset.label}
-                type="button"
-                className={`preset-btn ${isSelected ? 'is-active' : ''}`}
-                onClick={() => timer.setBlockPreset(preset.config)}
-                aria-pressed={isSelected}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
+        <div className="sprint-topbar-right">
+          <button
+            type="button"
+            className={`sprint-sound-btn ${soundEnabled ? 'is-on' : 'is-muted'}`}
+            onClick={() => {
+              if (!soundEnabled) {
+                unlockAudio();
+              }
+              onToggleSound();
+            }}
+            aria-pressed={soundEnabled}
+            aria-label={
+              soundEnabled
+                ? 'Silenciar sonido del Pomodoro'
+                : 'Activar sonido del Pomodoro'
+            }
+            title={soundEnabled ? 'Sonido activado' : 'Sonido silenciado'}
+          >
+            {soundEnabled ? (
+              <Volume2 size={16} strokeWidth={1.85} />
+            ) : (
+              <VolumeX size={16} strokeWidth={1.85} />
+            )}
+          </button>
+
+          <div
+            className="preset-toggle"
+            role="group"
+            aria-label="Configuración de bloque"
+          >
+            {PRESETS.map((preset) => {
+              const isSelected =
+                timer.config.focusMinutes === preset.config.focusMinutes &&
+                timer.config.breakMinutes === preset.config.breakMinutes;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className={`preset-btn ${isSelected ? 'is-active' : ''}`}
+                  onClick={() => timer.setBlockPreset(preset.config)}
+                  aria-pressed={isSelected}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -348,7 +400,12 @@ export function SprintSessionPage({
           <button
             type="button"
             className="btn btn-primary btn-lg"
-            onClick={timer.toggleRunning}
+            onClick={() => {
+              if (!timer.isRunning) {
+                unlockAudio();
+              }
+              timer.toggleRunning();
+            }}
             style={{ minWidth: 152 }}
           >
             {timer.isRunning ? (

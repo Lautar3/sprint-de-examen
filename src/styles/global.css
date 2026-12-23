@@ -1654,6 +1654,60 @@ select:focus-visible {
   gap: 8px;
 }
 
+.sprint-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sprint-sound-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-alt);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.sprint-sound-btn:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.sprint-sound-btn.is-on {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.settings-sound-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.settings-sound-test-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.settings-sound-test-btn:hover {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
 .preset-toggle {
   display: inline-flex;
   padding: 3px;

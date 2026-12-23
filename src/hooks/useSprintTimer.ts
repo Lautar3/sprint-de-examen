@@ -1,46 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BlockConfig } from '../types/exam';
+import { unlockAudio } from '../utils/pomodoroSound';
 
 export type TimerPhase = 'focus' | 'break';
 
 interface UseSprintTimerOptions {
   initialConfig: BlockConfig;
   onFocusComplete: (activeFocusSeconds: number) => void;
+  onBreakComplete?: () => void;
   onFocusSkip?: (activeFocusSeconds: number) => void;
-}
-
-function playGentleChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-
-    const notes = [523.25, 659.25];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.16);
-      gain.gain.setValueAtTime(0.0001, now + idx * 0.16);
-      gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.16 + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.16 + 0.45);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.16);
-      osc.stop(now + idx * 0.16 + 0.5);
-    });
-  } catch {
-    // Audio playback may be blocked before user interaction; silently ignore
-  }
 }
 
 export function useSprintTimer({
   initialConfig,
   onFocusComplete,
+  onBreakComplete,
   onFocusSkip,
 }: UseSprintTimerOptions) {
   const [config, setConfig] = useState<BlockConfig>(initialConfig);
@@ -57,11 +31,16 @@ export function useSprintTimer({
   const focusRunStartedAtRef = useRef<number | null>(null);
 
   const onFocusCompleteRef = useRef(onFocusComplete);
+  const onBreakCompleteRef = useRef(onBreakComplete);
   const onFocusSkipRef = useRef(onFocusSkip);
 
   useEffect(() => {
     onFocusCompleteRef.current = onFocusComplete;
   }, [onFocusComplete]);
+
+  useEffect(() => {
+    onBreakCompleteRef.current = onBreakComplete;
+  }, [onBreakComplete]);
 
   useEffect(() => {
     onFocusSkipRef.current = onFocusSkip;
@@ -110,17 +89,16 @@ export function useSprintTimer({
         setSecondsLeft(config.breakMinutes * 60);
 
         if (!triggeredBySkip) {
-          playGentleChime();
           onFocusCompleteRef.current(realFocusSeconds);
         } else if (realFocusSeconds > 0) {
           onFocusSkipRef.current?.(realFocusSeconds);
         }
       } else {
-        if (!triggeredBySkip) {
-          playGentleChime();
-        }
         setPhase('focus');
         setSecondsLeft(config.focusMinutes * 60);
+        if (!triggeredBySkip) {
+          onBreakCompleteRef.current?.();
+        }
       }
     },
     [phase, config.breakMinutes, config.focusMinutes, consumeActiveFocusSeconds]
@@ -166,6 +144,7 @@ export function useSprintTimer({
   const toggleRunning = useCallback(() => {
     setIsRunning((prev) => {
       if (!prev) {
+        unlockAudio();
         endTimeRef.current = Date.now() + secondsLeft * 1000;
         if (phase === 'focus') {
           focusRunStartedAtRef.current = Date.now();

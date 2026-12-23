@@ -26,6 +26,10 @@ import { SprintSessionPage } from './pages/SprintSessionPage';
 import { StatsPage } from './pages/StatsPage';
 import { SubjectDetailPage } from './pages/SubjectDetailPage';
 import type { NavTab, Subject } from './types/exam';
+import {
+  readPomodoroSoundEnabled,
+  writePomodoroSoundEnabled,
+} from './utils/pomodoroSound';
 
 type ActiveRoute =
   | { view: 'dashboard' }
@@ -134,6 +138,9 @@ export function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
   const [showPattern, setShowPattern] = useState<boolean>(readInitialPatternEnabled);
+  const [pomodoroSoundEnabled, setPomodoroSoundEnabled] = useState<boolean>(
+    readPomodoroSoundEnabled
+  );
   const [showTutorialOnStart, setShowTutorialOnStart] = useState<boolean>(
     () => !readHideTutorialPreference()
   );
@@ -146,6 +153,10 @@ export function App() {
       // Ignore storage errors
     }
   }, [showPattern]);
+
+  useEffect(() => {
+    writePomodoroSoundEnabled(pomodoroSoundEnabled);
+  }, [pomodoroSoundEnabled]);
 
   // Reset open route & modal cleanly when switching user / guest / signing out
   useEffect(() => {
@@ -320,6 +331,8 @@ export function App() {
           subject={selectedSubject}
           sprintLogs={sprintLogs}
           initialTopicId={route.topicId}
+          soundEnabled={pomodoroSoundEnabled}
+          onToggleSound={() => setPomodoroSoundEnabled((prev) => !prev)}
           onExit={() =>
             setRoute({ view: 'subject-detail', subjectId: selectedSubject.id })
           }
@@ -419,6 +432,8 @@ export function App() {
           onToggleTheme={toggleTheme}
           showPattern={showPattern}
           onTogglePattern={() => setShowPattern((prev) => !prev)}
+          pomodoroSoundEnabled={pomodoroSoundEnabled}
+          onTogglePomodoroSound={() => setPomodoroSoundEnabled((prev) => !prev)}
           showTutorialOnStart={showTutorialOnStart}
           onToggleShowTutorialOnStart={(nextShow) => {
             setShowTutorialOnStart(nextShow);

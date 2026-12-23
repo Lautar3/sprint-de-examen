@@ -9,11 +9,13 @@ import {
   Smartphone,
   Sun,
   UserRound,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { ThemeMode } from '../types/exam';
+import { playStudyCompleteSound, unlockAudio } from '../utils/pomodoroSound';
 import { CactusMascot } from './CactusMascot';
 import { ModalPortal } from './ModalPortal';
 
@@ -22,6 +24,8 @@ interface SettingsModalProps {
   onToggleTheme: () => void;
   showPattern: boolean;
   onTogglePattern: () => void;
+  pomodoroSoundEnabled: boolean;
+  onTogglePomodoroSound: () => void;
   showTutorialOnStart: boolean;
   onToggleShowTutorialOnStart: (nextShow: boolean) => void;
   onStartTutorialNow: () => void;
@@ -34,6 +38,8 @@ export function SettingsModal({
   onToggleTheme,
   showPattern,
   onTogglePattern,
+  pomodoroSoundEnabled,
+  onTogglePomodoroSound,
   showTutorialOnStart,
   onToggleShowTutorialOnStart,
   onStartTutorialNow,
@@ -192,6 +198,44 @@ export function SettingsModal({
             >
               <span className="cozy-switch-thumb" />
             </button>
+          </div>
+
+          <div className="pdf-toggle-row">
+            <div>
+              <div className="form-label">Sonido del Pomodoro</div>
+              <div className="form-helper">
+                Campanita suave al finalizar cada bloque de estudio y descanso.
+              </div>
+            </div>
+            <div className="settings-sound-actions">
+              <button
+                type="button"
+                className="settings-sound-test-btn"
+                onClick={() => {
+                  unlockAudio();
+                  playStudyCompleteSound();
+                }}
+                aria-label="Probar sonido del Pomodoro"
+              >
+                <Volume2 size={13} strokeWidth={2} />
+                <span>Probar</span>
+              </button>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={pomodoroSoundEnabled}
+                aria-label="Sonido del Pomodoro"
+                className={`cozy-switch ${pomodoroSoundEnabled ? 'is-on' : ''}`}
+                onClick={() => {
+                  if (!pomodoroSoundEnabled) {
+                    unlockAudio();
+                  }
+                  onTogglePomodoroSound();
+                }}
+              >
+                <span className="cozy-switch-thumb" />
+              </button>
+            </div>
           </div>
         </section>
 
