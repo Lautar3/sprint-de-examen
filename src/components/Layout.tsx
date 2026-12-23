@@ -22,6 +22,7 @@ import type { NetworkSyncStatus } from '../hooks/useOnlineSync';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { NavTab, ThemeMode } from '../types/exam';
 import { CactusMascot } from './CactusMascot';
+import { Footer } from './Footer';
 import { InstallBanner } from './InstallBanner';
 
 interface LayoutProps {
@@ -410,35 +411,74 @@ export function Layout({
 
       {/* Main Content Area */}
       <main className={`main-content ${fullBleed ? 'is-full-bleed' : ''}`}>
-        {syncStatus !== 'online' && (
-          <div
-            className={`network-status-wrap ${fullBleed ? 'is-floating' : ''}`}
-            role="status"
-            aria-live="polite"
-          >
-            <span className={`network-status-pill is-${syncStatus}`}>
-              {syncStatus === 'offline' ? (
-                <>
-                  <WifiOff size={13} strokeWidth={2} />
-                  <span>Sin conexión · Guardado local</span>
-                </>
-              ) : syncStatus === 'syncing' ? (
-                <>
-                  <RefreshCw size={13} strokeWidth={2} className="spin-icon" />
-                  <span>Sincronizando...</span>
-                </>
-              ) : (
-                <>
-                  <Check size={13} strokeWidth={2.2} />
-                  <span>Sincronizado</span>
-                </>
+        {fullBleed ? (
+          <>
+            {syncStatus !== 'online' && (
+              <div
+                className="network-status-wrap is-floating"
+                role="status"
+                aria-live="polite"
+              >
+                <span className={`network-status-pill is-${syncStatus}`}>
+                  {syncStatus === 'offline' ? (
+                    <>
+                      <WifiOff size={13} strokeWidth={2} />
+                      <span>Sin conexión · Guardado local</span>
+                    </>
+                  ) : syncStatus === 'syncing' ? (
+                    <>
+                      <RefreshCw size={13} strokeWidth={2} className="spin-icon" />
+                      <span>Sincronizando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check size={13} strokeWidth={2.2} />
+                      <span>Sincronizado</span>
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
+            <div className="content-container is-full-bleed">{children}</div>
+          </>
+        ) : (
+          <>
+            <div className="main-content-body">
+              {syncStatus !== 'online' && (
+                <div
+                  className="network-status-wrap"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className={`network-status-pill is-${syncStatus}`}>
+                    {syncStatus === 'offline' ? (
+                      <>
+                        <WifiOff size={13} strokeWidth={2} />
+                        <span>Sin conexión · Guardado local</span>
+                      </>
+                    ) : syncStatus === 'syncing' ? (
+                      <>
+                        <RefreshCw
+                          size={13}
+                          strokeWidth={2}
+                          className="spin-icon"
+                        />
+                        <span>Sincronizando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check size={13} strokeWidth={2.2} />
+                        <span>Sincronizado</span>
+                      </>
+                    )}
+                  </span>
+                </div>
               )}
-            </span>
-          </div>
+              <div className="content-container">{children}</div>
+            </div>
+            <Footer />
+          </>
         )}
-        <div className={`content-container ${fullBleed ? 'is-full-bleed' : ''}`}>
-          {children}
-        </div>
       </main>
 
       {/* Mobile Fixed Bottom Navigation (< 768px, hidden while a notebook is open fullscreen) */}
