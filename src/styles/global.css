@@ -4501,6 +4501,13 @@ select:focus-visible {
   margin-bottom: 12px;
 }
 
+.auth-brand-mascot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
 .auth-title {
   font-size: 23px;
   font-weight: 700;

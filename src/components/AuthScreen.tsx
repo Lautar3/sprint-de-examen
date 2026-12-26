@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, Eye, EyeOff, KeyRound, Moon, Sprout, Sun } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { ThemeMode } from '../types/exam';
+import { CactusMascot } from './CactusMascot';
 
 interface AuthScreenProps {
   theme: ThemeMode;
@@ -428,8 +429,8 @@ export function AuthScreen({ theme, onToggleTheme }: AuthScreenProps) {
           </>
         ) : (
           <>
-            <div className="auth-brand-badge" aria-hidden="true">
-              <Sprout size={28} strokeWidth={1.85} />
+            <div className="auth-brand-mascot" aria-hidden="true">
+              <CactusMascot size={80} />
             </div>
 
             <h1 id="auth-title" className="auth-title">
