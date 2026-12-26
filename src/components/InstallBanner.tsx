@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Download, Share, Sprout, X } from 'lucide-react';
+import { Download, Share, X } from 'lucide-react';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
+import { CactusMascot } from './CactusMascot';
 
 interface InstallBannerProps {
   pwaInstall: PWAInstallState;
@@ -29,7 +30,7 @@ export function InstallBanner({ pwaInstall }: InstallBannerProps) {
       <div className="install-banner-row">
         <div className="install-banner-left">
           <span className="install-banner-icon" aria-hidden="true">
-            <Sprout size={16} strokeWidth={2} />
+            <CactusMascot size={24} animated={false} />
           </span>
           <span className="install-banner-text">
             ¿Deseás instalar Brotea en tu dispositivo móvil?

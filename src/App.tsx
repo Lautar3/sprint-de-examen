@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Sprout } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
+import { CactusMascot } from './components/CactusMascot';
 import { Layout } from './components/Layout';
 import {
   OnboardingTour,
@@ -204,8 +204,8 @@ export function App() {
       <div className="auth-shell">
         <div className="bg-nature-pattern" aria-hidden="true" />
         <main className="auth-card">
-          <div className="auth-brand-badge" aria-hidden="true">
-            <Sprout size={30} strokeWidth={1.85} />
+          <div className="auth-brand-mascot" aria-hidden="true">
+            <CactusMascot size={80} />
           </div>
           <h1 className="auth-title">Brotea</h1>
           <p className="auth-subtitle">Preparando tu espacio de estudio...</p>
