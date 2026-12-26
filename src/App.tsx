@@ -264,6 +264,7 @@ export function App() {
         <WhiteboardView
           key={selectedNotebook.id}
           notebook={selectedNotebook}
+          userId={activeUserId}
           isCloudSync={isAuthenticated}
           onBack={() => setRoute({ view: 'notes' })}
           onSaveBoard={saveBoard}
@@ -273,6 +274,7 @@ export function App() {
         <NotesPage
           notebooks={notebooks}
           isLoading={isNotesLoading}
+          userId={activeUserId}
           onOpenNotebook={(notebookId) =>
             setRoute({ view: 'whiteboard', notebookId })
           }

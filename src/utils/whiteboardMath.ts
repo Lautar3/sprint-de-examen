@@ -519,6 +519,57 @@ export function resizeElementCorner(
   return initial;
 }
 
+export async function fileToOptimizedImageBlob(
+  file: File
+): Promise<{ blob: Blob; mimeType: string; width: number; height: number }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Imagen no válida'));
+      image.src = objectUrl;
+    });
+
+    const maxDim = 1500;
+    let targetW = img.naturalWidth || 320;
+    let targetH = img.naturalHeight || 240;
+
+    if (targetW > maxDim || targetH > maxDim) {
+      const ratio = Math.min(maxDim / targetW, maxDim / targetH);
+      targetW = Math.round(targetW * ratio);
+      targetH = Math.round(targetH * ratio);
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const compressed = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/webp', 0.88)
+        );
+        if (compressed) {
+          return {
+            blob: compressed,
+            mimeType: compressed.type || 'image/webp',
+            width: targetW,
+            height: targetH,
+          };
+        }
+      }
+    }
+
+    return {
+      blob: file,
+      mimeType: file.type || 'image/png',
+      width: targetW,
+      height: targetH,
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export async function fileToOptimizedDataUrl(
   file: File
 ): Promise<{ dataUrl: string; width: number; height: number }> {

@@ -15,9 +15,12 @@ import {
   Circle,
   Eraser,
   FileDown,
+  FileUp,
+  FileWarning,
   Hand,
   Highlighter,
   ImagePlus,
+  Loader2,
   Minus,
   MousePointer2,
   Palette,
@@ -35,13 +38,21 @@ import {
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { ExportPdfModal } from './ExportPdfModal';
+import { extractNotebookAssetIds, extractPdfAssetFromElements } from '../services/notesService';
 import { LinkifiedText } from '../utils/linkify';
+import { deleteAssets, getAsset, saveAsset } from '../utils/localAssets';
+import {
+  formatFileSizeLabel,
+  renderPdfBlobToPageUrls,
+  validatePdfFileWithMagicBytes,
+} from '../utils/pdfImport';
 import type {
   BoardElement,
   BoardLayoutMode,
   BoardTheme,
   BrushKind,
   ImageElement,
+  LocalAssetMetadata,
   Notebook,
   Point,
   ShapeElement,
@@ -56,7 +67,7 @@ import {
   A4_PAGE_WIDTH,
   boundsIntersect,
   elementIntersectsEraser,
-  fileToOptimizedDataUrl,
+  fileToOptimizedImageBlob,
   getElementBounds,
   getGroupBounds,
   getPageBounds,
@@ -73,6 +84,7 @@ import {
 
 interface WhiteboardViewProps {
   notebook: Notebook;
+  userId?: string | null;
   isCloudSync?: boolean;
   onBack: () => void;
   onSaveBoard: (
@@ -277,6 +289,7 @@ type ActiveInteraction =
 
 export function WhiteboardView({
   notebook,
+  userId = null,
   isCloudSync = false,
   onBack,
   onSaveBoard,
@@ -330,8 +343,30 @@ export function WhiteboardView({
   // Auto-save indicator
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
 
+  // Local IndexedDB asset hydration (PDF pages & imported images)
+  const [resolvedPdfPageUrls, setResolvedPdfPageUrls] = useState<
+    Record<number, string>
+  >({});
+  const [resolvedImageUrls, setResolvedImageUrls] = useState<
+    Record<string, string>
+  >({});
+  const [missingImageAssetIds, setMissingImageAssetIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [missingPdfAsset, setMissingPdfAsset] =
+    useState<LocalAssetMetadata | null>(null);
+  const [isLoadingPdfAsset, setIsLoadingPdfAsset] = useState<boolean>(false);
+  const [isRelinkingPdf, setIsRelinkingPdf] = useState<boolean>(false);
+  const [relinkError, setRelinkError] = useState<string | null>(null);
+  const [pdfReloadNonce, setPdfReloadNonce] = useState<number>(0);
+
   const stageRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const relinkPdfInputRef = useRef<HTMLInputElement | null>(null);
+  const trackedAssetIdsRef = useRef<Set<string>>(
+    new Set(extractNotebookAssetIds(notebook.elements, notebook.pdfAsset))
+  );
+  const imageObjectUrlsRef = useRef<Map<string, string>>(new Map());
   const interactionRef = useRef<ActiveInteraction | null>(null);
   const activePointersRef = useRef<Map<number, Point>>(new Map());
   const pinchRef = useRef<{
@@ -351,6 +386,183 @@ export function WhiteboardView({
     () => elements.some((el) => !(el.type === 'image' && el.locked)),
     [elements]
   );
+
+  const activePdfAsset = useMemo(
+    () => extractPdfAssetFromElements(elements) ?? notebook.pdfAsset ?? null,
+    [elements, notebook.pdfAsset]
+  );
+
+  const pdfPageIndicesKey = useMemo(() => {
+    const indices = elements
+      .filter(
+        (el): el is ImageElement =>
+          el.type === 'image' &&
+          Boolean(el.locked) &&
+          Boolean(el.assetId) &&
+          typeof el.pdfPageIndex === 'number'
+      )
+      .map((el) => el.pdfPageIndex as number)
+      .sort((a, b) => a - b);
+    return indices.join(',');
+  }, [elements]);
+
+  const userImageAssetIdsKey = useMemo(() => {
+    const ids = Array.from(
+      new Set(
+        elements
+          .filter(
+            (el): el is ImageElement =>
+              el.type === 'image' && !el.locked && Boolean(el.assetId) && !el.dataUrl
+          )
+          .map((el) => el.assetId as string)
+      )
+    ).sort();
+    return ids.join(',');
+  }, [elements]);
+
+  // Hydrate PDF pages from local IndexedDB Blob (never base64 in cloud sync)
+  useEffect(() => {
+    const pdfAssetId = activePdfAsset?.assetId;
+    if (!pdfAssetId || !pdfPageIndicesKey) {
+      setMissingPdfAsset(null);
+      setIsLoadingPdfAsset(false);
+      setResolvedPdfPageUrls({});
+      return;
+    }
+
+    let cancelled = false;
+    let revokeRendered: (() => void) | null = null;
+    const indices = pdfPageIndicesKey
+      .split(',')
+      .map((n) => Number(n))
+      .filter((n) => Number.isFinite(n));
+
+    setIsLoadingPdfAsset(true);
+    setRelinkError(null);
+
+    getAsset(pdfAssetId)
+      .then(async (record) => {
+        if (cancelled) return;
+        if (!record) {
+          setMissingPdfAsset(activePdfAsset);
+          setResolvedPdfPageUrls({});
+          setIsLoadingPdfAsset(false);
+          return;
+        }
+
+        setMissingPdfAsset(null);
+        const rendered = await renderPdfBlobToPageUrls(record.blob, indices);
+        if (cancelled) {
+          rendered.revoke();
+          return;
+        }
+        revokeRendered = rendered.revoke;
+        setResolvedPdfPageUrls(rendered.urls);
+        setIsLoadingPdfAsset(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('[Whiteboard] Error cargando PDF local desde IndexedDB:', err);
+        setMissingPdfAsset(activePdfAsset);
+        setResolvedPdfPageUrls({});
+        setIsLoadingPdfAsset(false);
+      });
+
+    return () => {
+      cancelled = true;
+      revokeRendered?.();
+    };
+  }, [activePdfAsset, pdfPageIndicesKey, pdfReloadNonce]);
+
+  // Hydrate user-imported images from local IndexedDB Blobs into in-memory Object URLs
+  useEffect(() => {
+    if (!userImageAssetIdsKey) return;
+    let cancelled = false;
+    const neededIds = userImageAssetIdsKey.split(',').filter(Boolean);
+
+    void Promise.all(
+      neededIds.map(async (assetId) => {
+        if (imageObjectUrlsRef.current.has(assetId)) return;
+        const record = await getAsset(assetId);
+        if (cancelled) return;
+        if (!record) {
+          setMissingImageAssetIds((prev) =>
+            prev[assetId] ? prev : { ...prev, [assetId]: true }
+          );
+          return;
+        }
+        const url = URL.createObjectURL(record.blob);
+        imageObjectUrlsRef.current.set(assetId, url);
+        setResolvedImageUrls((prev) => ({ ...prev, [assetId]: url }));
+        setMissingImageAssetIds((prev) => {
+          if (!prev[assetId]) return prev;
+          const next = { ...prev };
+          delete next[assetId];
+          return next;
+        });
+      })
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userImageAssetIdsKey]);
+
+  // Revoke all user image Object URLs on unmount
+  useEffect(() => {
+    const urlMap = imageObjectUrlsRef.current;
+    return () => {
+      for (const url of urlMap.values()) {
+        URL.revokeObjectURL(url);
+      }
+      urlMap.clear();
+    };
+  }, []);
+
+  const handleRelinkPdfChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !missingPdfAsset) return;
+
+    setRelinkError(null);
+    setIsRelinkingPdf(true);
+    try {
+      await validatePdfFileWithMagicBytes(file);
+      const saved = await saveAsset({
+        id: missingPdfAsset.assetId,
+        userId,
+        name: file.name,
+        mimeType: 'application/pdf',
+        size: file.size,
+        blob: file,
+        driveFileId: missingPdfAsset.driveFileId ?? null,
+      });
+
+      trackedAssetIdsRef.current.add(saved.id);
+      setElements((prev) =>
+        prev.map((el) =>
+          el.type === 'image' && el.locked && el.assetId === saved.id
+            ? {
+                ...el,
+                fileName: saved.name,
+                size: saved.size,
+                mimeType: 'application/pdf',
+              }
+            : el
+        )
+      );
+      setMissingPdfAsset(null);
+      setPdfReloadNonce((n) => n + 1);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo vincular el archivo PDF.';
+      setRelinkError(msg);
+    } finally {
+      setIsRelinkingPdf(false);
+    }
+  };
 
   // Auto-center & fit page 1 on initial open of a paged/PDF notebook with default viewport
   const didInitPagedViewportRef = useRef(false);
@@ -455,8 +667,19 @@ export function WhiteboardView({
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
+      const finalPayload = latestPayloadRef.current;
       if (isDirtyRef.current) {
-        void onSaveBoard(notebook.id, latestPayloadRef.current);
+        void onSaveBoard(notebook.id, finalPayload);
+      }
+      // Clean up IndexedDB Blobs for any image/PDF removed from this notebook
+      const remainingAssetIds = new Set(
+        extractNotebookAssetIds(finalPayload.elements)
+      );
+      const orphanedAssetIds = Array.from(trackedAssetIdsRef.current).filter(
+        (assetId) => !remainingAssetIds.has(assetId)
+      );
+      if (orphanedAssetIds.length > 0) {
+        void deleteAssets(orphanedAssetIds);
       }
     };
   }, [notebook.id, onSaveBoard]);
@@ -665,7 +888,23 @@ export function WhiteboardView({
   const insertImageFileAt = useCallback(
     async (file: File, worldCenter?: Point) => {
       if (!file.type.startsWith('image/')) return;
-      const { dataUrl, width, height } = await fileToOptimizedDataUrl(file);
+      const { blob, mimeType, width, height } = await fileToOptimizedImageBlob(
+        file
+      );
+      const saved = await saveAsset({
+        userId,
+        name: file.name || 'imagen.png',
+        mimeType,
+        size: blob.size,
+        blob,
+        driveFileId: null,
+      });
+
+      const objectUrl = URL.createObjectURL(blob);
+      imageObjectUrlsRef.current.set(saved.id, objectUrl);
+      trackedAssetIdsRef.current.add(saved.id);
+      setResolvedImageUrls((prev) => ({ ...prev, [saved.id]: objectUrl }));
+
       const aspectRatio = width / Math.max(1, height);
       const displayW = Math.min(360, width);
       const displayH = Math.round(displayW / aspectRatio);
@@ -689,7 +928,11 @@ export function WhiteboardView({
         width: displayW,
         height: displayH,
         aspectRatio,
-        dataUrl,
+        assetId: saved.id,
+        fileName: saved.name,
+        mimeType: saved.mimeType,
+        size: saved.size,
+        driveFileId: null,
       };
 
       pushHistory(elementsRef.current);
@@ -697,7 +940,7 @@ export function WhiteboardView({
       setSelectedIds([newImg.id]);
       setTool('select');
     },
-    [pushHistory, screenToWorld]
+    [pushHistory, screenToWorld, userId]
   );
 
   // Strict keyboard shortcut guard while editing text or when a modal is open
@@ -1979,6 +2222,63 @@ export function WhiteboardView({
 
       {/* Canvas Area (sits cleanly below header on mobile, full-bleed on desktop) */}
       <div className="wb-canvas-area">
+      <input
+        ref={relinkPdfInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        style={{ display: 'none' }}
+        onChange={(e) => void handleRelinkPdfChange(e)}
+      />
+
+      {missingPdfAsset && (
+        <div
+          className="wb-missing-asset-banner"
+          role="status"
+          aria-live="polite"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="wb-missing-asset-info">
+            <span className="wb-missing-asset-icon" aria-hidden="true">
+              <FileWarning size={17} strokeWidth={1.9} />
+            </span>
+            <div className="wb-missing-asset-text">
+              <strong className="wb-missing-asset-title">
+                PDF guardado en otro dispositivo
+              </strong>
+              <span className="wb-missing-asset-desc">
+                «{missingPdfAsset.fileName}»
+                {missingPdfAsset.size > 0
+                  ? ` (${formatFileSizeLabel(missingPdfAsset.size)})`
+                  : ''}{' '}
+                no está en el almacenamiento local de este equipo. Tus apuntes y trazos siguen intactos.
+              </span>
+              {relinkError && (
+                <span className="wb-missing-asset-error">{relinkError}</span>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary btn-sm wb-missing-asset-btn"
+            disabled={isRelinkingPdf}
+            onClick={() => relinkPdfInputRef.current?.click()}
+          >
+            {isRelinkingPdf ? (
+              <>
+                <Loader2 size={14} strokeWidth={2} className="spin-icon" />
+                <span>Vinculando...</span>
+              </>
+            ) : (
+              <>
+                <FileUp size={14} strokeWidth={2} />
+                <span>Vincular archivo PDF desde este dispositivo</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
       {/* Floating Left Vertical Toolbar */}
       <aside className="wb-toolbar" aria-label="Herramientas de pizarra">
         <button
@@ -2435,6 +2735,10 @@ export function WhiteboardView({
           {/* Locked PDF Background Pages Layer (always beneath annotations & post-its) */}
           {elements.map((el) => {
             if (el.type === 'image' && el.locked) {
+              const pageIdx = el.pdfPageIndex ?? 0;
+              const pageSrc =
+                el.dataUrl ||
+                (el.assetId ? resolvedPdfPageUrls[pageIdx] : undefined);
               return (
                 <div
                   key={el.id}
@@ -2446,11 +2750,23 @@ export function WhiteboardView({
                     height: el.height,
                   }}
                 >
-                  <img
-                    src={el.dataUrl}
-                    alt={`Página ${(el.pdfPageIndex ?? 0) + 1} del PDF`}
-                    draggable={false}
-                  />
+                  {pageSrc ? (
+                    <img
+                      src={pageSrc}
+                      alt={`Página ${pageIdx + 1} del PDF`}
+                      draggable={false}
+                    />
+                  ) : (
+                    <div className="wb-pdf-page-placeholder">
+                      {isLoadingPdfAsset ? (
+                        <span>Cargando página {pageIdx + 1}...</span>
+                      ) : (
+                        <span>
+                          Página {pageIdx + 1} · Vinculá el PDF local para ver el fondo
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             }
@@ -2461,6 +2777,12 @@ export function WhiteboardView({
           {elements.map((el) => {
             if (el.type === 'image' && !el.locked) {
               const rot = el.rotation ?? 0;
+              const imgSrc =
+                el.dataUrl ||
+                (el.assetId ? resolvedImageUrls[el.assetId] : undefined);
+              const isMissing = Boolean(
+                !imgSrc && el.assetId && missingImageAssetIds[el.assetId]
+              );
               return (
                 <div
                   key={el.id}
@@ -2473,7 +2795,18 @@ export function WhiteboardView({
                     transform: rot ? `rotate(${rot}deg)` : undefined,
                   }}
                 >
-                  <img src={el.dataUrl} alt="Imagen en pizarra" draggable={false} />
+                  {imgSrc ? (
+                    <img src={imgSrc} alt={el.fileName || 'Imagen en pizarra'} draggable={false} />
+                  ) : (
+                    <div className="wb-image-missing-placeholder">
+                      <FileWarning size={18} strokeWidth={1.8} aria-hidden="true" />
+                      <span>
+                        {isMissing
+                          ? `${el.fileName || 'Imagen'} (en otro dispositivo)`
+                          : 'Cargando imagen...'}
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             }

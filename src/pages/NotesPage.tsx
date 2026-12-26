@@ -19,6 +19,7 @@ import type { CreateNotebookInput, Notebook, NotebookColor } from '../types/note
 interface NotesPageProps {
   notebooks: Notebook[];
   isLoading: boolean;
+  userId?: string | null;
   onOpenNotebook: (notebookId: string) => void;
   onCreateNotebook: (input: CreateNotebookInput) => Promise<Notebook>;
   onRenameNotebook: (id: string, title: string) => Promise<void>;
@@ -51,6 +52,7 @@ function formatUpdatedDate(isoTimestamp: string): string {
 export function NotesPage({
   notebooks,
   isLoading,
+  userId,
   onOpenNotebook,
   onCreateNotebook,
   onRenameNotebook,
@@ -297,6 +299,7 @@ export function NotesPage({
       {modal.open && (
         <NotebookModal
           mode={modal.mode}
+          userId={userId}
           initialNotebook={
             modal.mode === 'rename' || modal.mode === 'color'
               ? modal.notebook

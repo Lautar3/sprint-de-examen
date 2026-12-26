@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { notesService } from '../services/notesService';
+import { extractNotebookAssetIds, notesService } from '../services/notesService';
 import type {
   BoardLayoutMode,
   BoardTheme,
@@ -126,10 +126,14 @@ export function useNotebooks({ userId, enabled }: UseNotebooksOptions) {
 
   const deleteNotebook = useCallback(
     async (id: string) => {
-      await notesService.deleteNotebook(id, userId);
+      const target = notebooks.find((nb) => nb.id === id);
+      const knownAssetIds = target
+        ? extractNotebookAssetIds(target.elements, target.pdfAsset)
+        : undefined;
+      await notesService.deleteNotebook(id, userId, knownAssetIds);
       setNotebooks((prev) => prev.filter((nb) => nb.id !== id));
     },
-    [userId]
+    [notebooks, userId]
   );
 
   return {

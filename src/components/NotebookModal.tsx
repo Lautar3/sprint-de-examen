@@ -12,11 +12,12 @@ import type {
   Notebook,
   NotebookColor,
 } from '../types/notes';
+import { deleteAsset } from '../utils/localAssets';
 import {
   extractSuggestedTitleFromPdf,
   formatFileSizeLabel,
   MAX_PDF_IMPORT_PAGES,
-  renderPdfFileToBoardElements,
+  preparePdfAssetForNotebook,
   validatePdfFile,
 } from '../utils/pdfImport';
 import { ColorPicker } from './ColorPicker';
@@ -24,6 +25,7 @@ import { ModalPortal } from './ModalPortal';
 
 interface NotebookModalProps {
   mode: 'create' | 'rename' | 'color';
+  userId?: string | null;
   initialNotebook?: Notebook;
   onClose: () => void;
   onSubmit: (data: CreateNotebookInput) => Promise<void> | void;
@@ -31,6 +33,7 @@ interface NotebookModalProps {
 
 export function NotebookModal({
   mode,
+  userId,
   initialNotebook,
   onClose,
   onSubmit,
@@ -87,6 +90,7 @@ export function NotebookModal({
 
     setError(null);
     setIsSubmitting(true);
+    let savedPdfAssetId: string | null = null;
     try {
       let payload: CreateNotebookInput = {
         title: cleanTitle || initialNotebook?.title || 'Cuaderno',
@@ -94,22 +98,27 @@ export function NotebookModal({
       };
 
       if (mode === 'create' && pdfFile) {
-        const imported = await renderPdfFileToBoardElements(
-          pdfFile,
-          (current, total) => setPdfProgress({ current, total })
-        );
+        const imported = await preparePdfAssetForNotebook(pdfFile, userId, {
+          onProgress: (current, total) => setPdfProgress({ current, total }),
+        });
+        savedPdfAssetId = imported.pdfAsset.assetId;
         payload = {
           ...payload,
           initialLayoutMode: 'paged',
           initialPageCount: imported.pageCount,
           initialElements: imported.elements,
           initialBoardTheme: 'classic-light',
+          initialPdfAsset: imported.pdfAsset,
         };
       }
 
       await onSubmit(payload);
+      savedPdfAssetId = null;
       onClose();
     } catch (err) {
+      if (savedPdfAssetId) {
+        void deleteAsset(savedPdfAssetId);
+      }
       const msg =
         err instanceof Error && err.message
           ? err.message
@@ -257,7 +266,7 @@ export function NotebookModal({
                     Tocá o arrastrá un archivo PDF acá
                   </span>
                   <span className="pdf-upload-dropzone-hint">
-                    Máx. 20 MB · Podrás escribir, resaltar, dibujar y pegar post-its encima
+                    Máx. 50 MB · Se guarda localmente en tu dispositivo para anotar, resaltar y pegar post-its encima
                   </span>
                 </div>
               )}

@@ -15,9 +15,11 @@ import type {
   BoardLayoutMode,
   BoardTheme,
   CreateNotebookInput,
+  LocalAssetMetadata,
   Notebook,
   NotebookColor,
 } from '../types/notes';
+import { deleteAssets } from '../utils/localAssets';
 
 const DB_NAME = 'sprint_examen_notes_db';
 const DB_VERSION = 1;
@@ -189,7 +191,58 @@ function openNotesDB(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+export function stripHeavyElementDataForSync(
+  elements: BoardElement[]
+): BoardElement[] {
+  return elements.map((el) => {
+    if (el.type === 'image' && el.assetId) {
+      const { dataUrl: _omitted, ...lightweight } = el;
+      void _omitted;
+      return lightweight;
+    }
+    return el;
+  });
+}
+
+export function extractPdfAssetFromElements(
+  elements: BoardElement[]
+): LocalAssetMetadata | null {
+  const lockedPdfEls = elements.filter(
+    (el) => el.type === 'image' && el.locked && el.assetId
+  );
+  if (lockedPdfEls.length === 0) return null;
+  const first = lockedPdfEls[0];
+  if (first.type !== 'image' || !first.assetId) return null;
+  return {
+    assetId: first.assetId,
+    fileName: first.fileName || 'Documento.pdf',
+    mimeType: first.mimeType || 'application/pdf',
+    size: typeof first.size === 'number' ? first.size : 0,
+    pageCount: first.pageCount ?? lockedPdfEls.length,
+    driveFileId: first.driveFileId ?? null,
+  };
+}
+
+export function extractNotebookAssetIds(
+  elements: BoardElement[],
+  pdfAsset?: LocalAssetMetadata | null
+): string[] {
+  const ids = new Set<string>();
+  if (pdfAsset?.assetId) {
+    ids.add(pdfAsset.assetId);
+  }
+  for (const el of elements) {
+    if (el.type === 'image' && el.assetId) {
+      ids.add(el.assetId);
+    }
+  }
+  return Array.from(ids);
+}
+
 function normalizeNotebook(raw: Notebook): Notebook {
+  const rawElements = Array.isArray(raw.elements) ? raw.elements : [];
+  const elements = stripHeavyElementDataForSync(rawElements);
+  const derivedPdfAsset = extractPdfAssetFromElements(elements);
   return {
     ...raw,
     color: resolveBroteaColorId(raw.color),
@@ -198,7 +251,8 @@ function normalizeNotebook(raw: Notebook): Notebook {
       typeof raw.pageCount === 'number' && Number.isFinite(raw.pageCount)
         ? Math.max(1, Math.floor(raw.pageCount))
         : 1,
-    elements: Array.isArray(raw.elements) ? raw.elements : [],
+    elements,
+    pdfAsset: raw.pdfAsset ?? derivedPdfAsset,
   };
 }
 
@@ -346,8 +400,10 @@ export const notesService = {
     const pageCount = Math.max(1, Math.floor(input.initialPageCount ?? 1));
     const boardTheme: BoardTheme = input.initialBoardTheme ?? 'cozy-light';
     const elements = Array.isArray(input.initialElements)
-      ? input.initialElements
+      ? stripHeavyElementDataForSync(input.initialElements)
       : [];
+    const pdfAsset =
+      input.initialPdfAsset ?? extractPdfAssetFromElements(elements);
 
     if (userId && supabase) {
       const created: Notebook = normalizeNotebook({
@@ -361,6 +417,7 @@ export const notesService = {
         panY: 0,
         zoom: 1,
         elements,
+        pdfAsset,
         createdAt: now,
         updatedAt: now,
       });
@@ -413,7 +470,7 @@ export const notesService = {
     }
 
     await ensureSeeded();
-    const created: Notebook = {
+    const created: Notebook = normalizeNotebook({
       id: generateLocalId('nb'),
       title,
       color: resolveBroteaColorId(input.color),
@@ -424,9 +481,10 @@ export const notesService = {
       panY: 0,
       zoom: 1,
       elements,
+      pdfAsset,
       createdAt: now,
       updatedAt: now,
-    };
+    });
     await putRaw(created);
     return created;
   },
@@ -540,6 +598,8 @@ export const notesService = {
   ): Promise<Notebook> {
     const now = new Date().toISOString();
     const safePageCount = Math.max(1, Math.floor(payload.pageCount));
+    const safeElements = stripHeavyElementDataForSync(payload.elements);
+    const derivedPdfAsset = extractPdfAssetFromElements(safeElements);
 
     if (userId && supabase) {
       const cached = await readCachedNotebookByIdIDB(userId, id);
@@ -553,7 +613,8 @@ export const notesService = {
         panX: payload.panX,
         panY: payload.panY,
         zoom: payload.zoom,
-        elements: payload.elements,
+        elements: safeElements,
+        pdfAsset: derivedPdfAsset,
         createdAt: cached?.createdAt ?? now,
         updatedAt: now,
       });
@@ -578,7 +639,7 @@ export const notesService = {
             board_theme: payload.boardTheme,
             layout_mode: payload.layoutMode,
             page_count: safePageCount,
-            elements: payload.elements,
+            elements: safeElements,
             updated_at: now,
           })
           .eq('id', id)
@@ -612,7 +673,7 @@ export const notesService = {
     if (!existing) {
       throw new Error(`Notebook not found: ${id}`);
     }
-    const updated: Notebook = {
+    const updated: Notebook = normalizeNotebook({
       ...existing,
       title: payload.title.trim() || existing.title,
       boardTheme: payload.boardTheme,
@@ -621,16 +682,31 @@ export const notesService = {
       panX: payload.panX,
       panY: payload.panY,
       zoom: payload.zoom,
-      elements: payload.elements,
+      elements: safeElements,
+      pdfAsset: derivedPdfAsset,
       updatedAt: now,
-    };
+    });
     await putRaw(updated);
     return updated;
   },
 
-  async deleteNotebook(id: string, userId?: string | null): Promise<void> {
+  async deleteNotebook(
+    id: string,
+    userId?: string | null,
+    knownAssetIds?: string[]
+  ): Promise<void> {
+    const assetIdsToDelete = new Set<string>(knownAssetIds ?? []);
+
     if (userId && supabase) {
+      const cached = await readCachedNotebookByIdIDB(userId, id);
+      if (cached) {
+        for (const assetId of extractNotebookAssetIds(cached.elements, cached.pdfAsset)) {
+          assetIdsToDelete.add(assetId);
+        }
+      }
+
       await deleteCachedNotebookIDB(userId, id);
+      await deleteAssets(assetIdsToDelete);
 
       if (!isNavigatorOnline()) {
         enqueueOfflineOp({
@@ -665,7 +741,14 @@ export const notesService = {
       return;
     }
 
+    const existing = await this.getNotebookById(id);
+    if (existing) {
+      for (const assetId of extractNotebookAssetIds(existing.elements, existing.pdfAsset)) {
+        assetIdsToDelete.add(assetId);
+      }
+    }
     await deleteRaw(id);
+    await deleteAssets(assetIdsToDelete);
   },
 
   async setNotebookColor(

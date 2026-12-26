@@ -294,7 +294,7 @@ function openOfflineNotesDB(): Promise<IDBDatabase> {
 }
 
 function writeNotebooksMetaSnapshot(userId: string, notebooks: Notebook[]): void {
-  // Lightweight metadata mirror in localStorage (omitting heavy PDF dataUrls)
+  // Lightweight metadata mirror in localStorage (omitting heavy PDF/image binaries)
   const meta = notebooks.map((nb) => ({
     id: nb.id,
     title: nb.title,
@@ -302,6 +302,7 @@ function writeNotebooksMetaSnapshot(userId: string, notebooks: Notebook[]): void
     boardTheme: nb.boardTheme,
     layoutMode: nb.layoutMode,
     pageCount: nb.pageCount,
+    pdfAsset: nb.pdfAsset ?? null,
     updatedAt: nb.updatedAt,
   }));
   writeJsonCache(`${NOTEBOOKS_META_CACHE_PREFIX}${userId}`, meta);
@@ -614,6 +615,14 @@ async function executeQueuedOp(op: OfflineQueueOp): Promise<void> {
     if (op.action === 'upsert') {
       const cached = await readCachedNotebookByIdIDB(op.userId, op.recordId);
       if (!cached) return;
+      const lightweightElements = cached.elements.map((el) => {
+        if (el.type === 'image' && el.assetId) {
+          const { dataUrl: _omitted, ...rest } = el;
+          void _omitted;
+          return rest;
+        }
+        return el;
+      });
       const { error } = await supabase.from('notebooks').upsert(
         {
           id: cached.id,
@@ -623,7 +632,7 @@ async function executeQueuedOp(op: OfflineQueueOp): Promise<void> {
           board_theme: cached.boardTheme,
           layout_mode: cached.layoutMode,
           page_count: Math.max(1, Math.floor(cached.pageCount)),
-          elements: cached.elements,
+          elements: lightweightElements,
           updated_at: cached.updatedAt,
         },
         { onConflict: 'id' }

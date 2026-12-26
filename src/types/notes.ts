@@ -63,6 +63,15 @@ export interface StickyElement {
   text: string;
 }
 
+export interface LocalAssetMetadata {
+  assetId: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  pageCount?: number;
+  driveFileId?: string | null;
+}
+
 export interface ImageElement {
   id: string;
   type: 'image';
@@ -71,7 +80,16 @@ export interface ImageElement {
   width: number;
   height: number;
   aspectRatio: number;
-  dataUrl: string;
+  /** Legacy inline base64 data URL (omitted for new IndexedDB-backed assets) */
+  dataUrl?: string;
+  /** Local IndexedDB asset reference (never embeds binary in Supabase/localStorage) */
+  assetId?: string;
+  fileName?: string;
+  mimeType?: string;
+  size?: number;
+  pageCount?: number;
+  /** Prepared for future Google Drive synchronization */
+  driveFileId?: string | null;
   /** Rotation in degrees (default 0) */
   rotation?: number;
   /** Locked background elements (e.g. attached PDF pages) cannot be dragged or erased */
@@ -96,6 +114,8 @@ export interface Notebook {
   panY: number;
   zoom: number;
   elements: BoardElement[];
+  /** Lightweight metadata for an attached PDF stored in local IndexedDB */
+  pdfAsset?: LocalAssetMetadata | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -107,4 +127,5 @@ export interface CreateNotebookInput {
   initialPageCount?: number;
   initialElements?: BoardElement[];
   initialBoardTheme?: BoardTheme;
+  initialPdfAsset?: LocalAssetMetadata | null;
 }

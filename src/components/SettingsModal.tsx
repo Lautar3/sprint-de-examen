@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Download,
+  HardDrive,
   Heart,
   LogIn,
   LogOut,
@@ -16,6 +17,11 @@ import {
 import { useAuth } from '../context/AuthContext';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { GlassLevel, ThemeMode } from '../types/exam';
+import {
+  formatStorageBytes,
+  getStorageUsage,
+  type StorageUsageEstimate,
+} from '../utils/localAssets';
 import { playStudyCompleteSound, unlockAudio } from '../utils/pomodoroSound';
 import { CactusMascot } from './CactusMascot';
 import { ModalPortal } from './ModalPortal';
@@ -55,7 +61,22 @@ export function SettingsModal({
   const { user, isGuest, signOut, isSupabaseConfigured } = useAuth();
   const [showInstallHint, setShowInstallHint] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
+  const [storageUsage, setStorageUsage] = useState<StorageUsageEstimate | null>(
+    null
+  );
   const isDark = theme === 'dark';
+
+  useEffect(() => {
+    let cancelled = false;
+    void getStorageUsage(user?.id ?? null).then((estimate) => {
+      if (!cancelled) {
+        setStorageUsage(estimate);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   const meta = user?.user_metadata as Record<string, unknown> | undefined;
   const displayName = user
@@ -341,7 +362,92 @@ export function SettingsModal({
           </section>
         )}
 
-        {/* 4. Cuenta conectada */}
+        {/* 4. Almacenamiento local */}
+        <section
+          className="settings-section"
+          aria-labelledby="settings-storage-heading"
+        >
+          <div className="settings-section-head">
+            <h3 id="settings-storage-heading" className="settings-section-title">
+              Almacenamiento local
+            </h3>
+            {storageUsage?.persisted && (
+              <span className="settings-storage-badge">Persistente</span>
+            )}
+          </div>
+
+          <div className="settings-storage-card">
+            <div className="settings-storage-top">
+              <div className="settings-account-left">
+                <span
+                  className="sidebar-profile-avatar-fallback"
+                  aria-hidden="true"
+                >
+                  <HardDrive size={15} strokeWidth={1.85} />
+                </span>
+                <div className="settings-account-info">
+                  <span className="settings-item-title">
+                    {storageUsage
+                      ? `${formatStorageBytes(storageUsage.usageBytes)} en uso en este dispositivo`
+                      : 'Calculando espacio...'}
+                  </span>
+                  <span className="settings-item-desc">
+                    {storageUsage
+                      ? storageUsage.assetCount > 0
+                        ? `${storageUsage.assetCount} ${
+                            storageUsage.assetCount === 1
+                              ? 'archivo local'
+                              : 'archivos locales'
+                          } (${formatStorageBytes(storageUsage.assetsBytes)})${
+                            storageUsage.quotaBytes
+                              ? ` · de ${formatStorageBytes(storageUsage.quotaBytes)} disponibles`
+                              : ''
+                          }`
+                        : storageUsage.quotaBytes
+                        ? `Sin PDFs ni imágenes locales · ${formatStorageBytes(
+                            storageUsage.quotaBytes
+                          )} disponibles`
+                        : 'Los PDFs e imágenes de tus cuadernos se guardan en IndexedDB local.'
+                      : 'PDFs e imágenes de cuadernos guardados localmente.'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {storageUsage &&
+              storageUsage.quotaBytes &&
+              storageUsage.quotaBytes > 0 && (
+                <div
+                  className="progress-track"
+                  role="progressbar"
+                  aria-label="Uso de almacenamiento local"
+                  aria-valuenow={Math.min(
+                    100,
+                    Math.round(
+                      (storageUsage.usageBytes / storageUsage.quotaBytes) * 100
+                    )
+                  )}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="progress-fill"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.max(
+                          storageUsage.usageBytes > 0 ? 2 : 0,
+                          (storageUsage.usageBytes / storageUsage.quotaBytes) * 100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+              )}
+          </div>
+        </section>
+
+        {/* 5. Cuenta conectada */}
         <section className="settings-section" aria-labelledby="settings-account-heading">
           <div className="settings-section-head">
             <h3 id="settings-account-heading" className="settings-section-title">

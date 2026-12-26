@@ -8,6 +8,8 @@ import type {
   StickyTone,
   StrokeElement,
 } from '../types/notes';
+import { getAsset } from './localAssets';
+import { renderPdfBlobToPageUrls } from './pdfImport';
 import {
   A4_PAGE_HEIGHT,
   A4_PAGE_WIDTH,
@@ -148,12 +150,13 @@ function wrapTextLines(
   return lines;
 }
 
-function loadImageElement(dataUrl: string): Promise<HTMLImageElement | null> {
+function loadImageElement(src?: string): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = dataUrl;
+    img.src = src;
   });
 }
 
@@ -385,41 +388,113 @@ export async function exportNotebookToPdf(
       : options.backgroundChoice;
   const visual = THEME_VISUALS[effectiveTheme];
 
-  // Preload all images in parallel
+  // Preload all images in parallel (supports legacy dataUrl + IndexedDB local assets)
   const imageElements = options.elements.filter(
     (el): el is ImageElement => el.type === 'image'
   );
-  const loadedEntries = await Promise.all(
-    imageElements.map(async (imgEl) => [
-      imgEl.id,
-      await loadImageElement(imgEl.dataUrl),
-    ] as const)
-  );
-  const loadedImages = new Map<string, HTMLImageElement>();
-  for (const [id, img] of loadedEntries) {
-    if (img) loadedImages.set(id, img);
-  }
+  const cleanupFns: (() => void)[] = [];
+  const resolvedSrcByElementId = new Map<string, string>();
 
-  const filename = sanitizePdfFilename(options.title);
+  try {
+    const pdfElementsByAssetId = new Map<string, ImageElement[]>();
+    for (const imgEl of imageElements) {
+      if (
+        !imgEl.dataUrl &&
+        imgEl.assetId &&
+        imgEl.locked &&
+        typeof imgEl.pdfPageIndex === 'number'
+      ) {
+        const list = pdfElementsByAssetId.get(imgEl.assetId) ?? [];
+        list.push(imgEl);
+        pdfElementsByAssetId.set(imgEl.assetId, list);
+      }
+    }
 
-  // Mode 1: Paged A4 — exactly 1 A4 page in PDF per sheet in notebook
-  if (options.layoutMode === 'paged') {
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-    });
+    for (const [assetId, pdfEls] of pdfElementsByAssetId.entries()) {
+      const record = await getAsset(assetId);
+      if (!record) continue;
+      const pageIndices = pdfEls.map((el) => el.pdfPageIndex ?? 0);
+      const rendered = await renderPdfBlobToPageUrls(record.blob, pageIndices);
+      cleanupFns.push(rendered.revoke);
+      for (const el of pdfEls) {
+        const url = rendered.urls[el.pdfPageIndex ?? 0];
+        if (url) {
+          resolvedSrcByElementId.set(el.id, url);
+        }
+      }
+    }
 
-    const pages = Math.max(1, options.pageCount);
-    for (let i = 0; i < pages; i++) {
-      if (i > 0) pdf.addPage('a4', 'portrait');
-      const bounds = getPageBounds(i);
+    for (const imgEl of imageElements) {
+      if (imgEl.dataUrl) {
+        resolvedSrcByElementId.set(imgEl.id, imgEl.dataUrl);
+      } else if (imgEl.assetId && !imgEl.locked) {
+        const record = await getAsset(imgEl.assetId);
+        if (record) {
+          const objectUrl = URL.createObjectURL(record.blob);
+          cleanupFns.push(() => URL.revokeObjectURL(objectUrl));
+          resolvedSrcByElementId.set(imgEl.id, objectUrl);
+        }
+      }
+    }
+
+    const loadedEntries = await Promise.all(
+      imageElements.map(async (imgEl) => [
+        imgEl.id,
+        await loadImageElement(resolvedSrcByElementId.get(imgEl.id)),
+      ] as const)
+    );
+    const loadedImages = new Map<string, HTMLImageElement>();
+    for (const [id, img] of loadedEntries) {
+      if (img) loadedImages.set(id, img);
+    }
+
+    const filename = sanitizePdfFilename(options.title);
+
+    // Mode 1: Paged A4 — exactly 1 A4 page in PDF per sheet in notebook
+    if (options.layoutMode === 'paged') {
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+
+      const pages = Math.max(1, options.pageCount);
+      for (let i = 0; i < pages; i++) {
+        if (i > 0) pdf.addPage('a4', 'portrait');
+        const bounds = getPageBounds(i);
+        const dataUrl = renderRegionToDataUrl({
+          regionX: bounds.x,
+          regionY: bounds.y,
+          regionW: bounds.width,
+          regionH: bounds.height,
+          elements: options.elements,
+          loadedImages,
+          visual,
+          includeDotGrid: options.includeDotGrid,
+          autoAdjustLightStrokes: options.autoAdjustLightStrokes,
+          scale: 2,
+        });
+        pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+      }
+
+      pdf.save(filename);
+      return;
+    }
+
+    // Mode 2: Free Canvas — fit bounding box with 40px margin (or slice into A4 pages if tall)
+    const contentBounds = getGroupBounds(options.elements);
+    if (!contentBounds) {
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
       const dataUrl = renderRegionToDataUrl({
-        regionX: bounds.x,
-        regionY: bounds.y,
-        regionW: bounds.width,
-        regionH: bounds.height,
-        elements: options.elements,
+        regionX: 0,
+        regionY: 0,
+        regionW: A4_PAGE_WIDTH,
+        regionH: A4_PAGE_HEIGHT,
+        elements: [],
         loadedImages,
         visual,
         includeDotGrid: options.includeDotGrid,
@@ -427,99 +502,77 @@ export async function exportNotebookToPdf(
         scale: 2,
       });
       pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+      pdf.save(filename);
+      return;
     }
 
-    pdf.save(filename);
-    return;
-  }
+    const margin = 40;
+    const regionX = contentBounds.x - margin;
+    const regionY = contentBounds.y - margin;
+    const regionW = Math.max(320, contentBounds.width + margin * 2);
+    const regionH = Math.max(240, contentBounds.height + margin * 2);
 
-  // Mode 2: Free Canvas — fit bounding box with 40px margin (or slice into A4 pages if tall)
-  const contentBounds = getGroupBounds(options.elements);
-  if (!contentBounds) {
+    // If very tall, split cleanly into A4 portrait pages scaled to content width
+    if (regionH > regionW * 1.65) {
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+      const a4Ratio = 297 / 210;
+      const sliceH = regionW * a4Ratio;
+      const numPages = Math.max(1, Math.ceil(regionH / sliceH));
+
+      for (let i = 0; i < numPages; i++) {
+        if (i > 0) pdf.addPage('a4', 'portrait');
+        const dataUrl = renderRegionToDataUrl({
+          regionX,
+          regionY: regionY + i * sliceH,
+          regionW,
+          regionH: sliceH,
+          elements: options.elements,
+          loadedImages,
+          visual,
+          includeDotGrid: options.includeDotGrid,
+          autoAdjustLightStrokes: options.autoAdjustLightStrokes,
+          scale: 2,
+        });
+        pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+      }
+
+      pdf.save(filename);
+      return;
+    }
+
+    // Fit single PDF page cleanly to the content's proportions
+    const isLandscape = regionW > regionH;
+    const pdfW = isLandscape ? 297 : 210;
+    const pdfH = Math.max(90, Number(((pdfW * regionH) / regionW).toFixed(1)));
+
     const pdf = new jsPDF({
-      orientation: 'portrait',
+      orientation: isLandscape ? 'landscape' : 'portrait',
       unit: 'mm',
-      format: 'a4',
+      format: [pdfW, pdfH],
     });
+
     const dataUrl = renderRegionToDataUrl({
-      regionX: 0,
-      regionY: 0,
-      regionW: A4_PAGE_WIDTH,
-      regionH: A4_PAGE_HEIGHT,
-      elements: [],
+      regionX,
+      regionY,
+      regionW,
+      regionH,
+      elements: options.elements,
       loadedImages,
       visual,
       includeDotGrid: options.includeDotGrid,
       autoAdjustLightStrokes: options.autoAdjustLightStrokes,
       scale: 2,
     });
-    pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+
+    pdf.addImage(dataUrl, 'PNG', 0, 0, pdfW, pdfH, undefined, 'FAST');
     pdf.save(filename);
-    return;
-  }
-
-  const margin = 40;
-  const regionX = contentBounds.x - margin;
-  const regionY = contentBounds.y - margin;
-  const regionW = Math.max(320, contentBounds.width + margin * 2);
-  const regionH = Math.max(240, contentBounds.height + margin * 2);
-
-  // If very tall, split cleanly into A4 portrait pages scaled to content width
-  if (regionH > regionW * 1.65) {
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-    });
-    const a4Ratio = 297 / 210;
-    const sliceH = regionW * a4Ratio;
-    const numPages = Math.max(1, Math.ceil(regionH / sliceH));
-
-    for (let i = 0; i < numPages; i++) {
-      if (i > 0) pdf.addPage('a4', 'portrait');
-      const dataUrl = renderRegionToDataUrl({
-        regionX,
-        regionY: regionY + i * sliceH,
-        regionW,
-        regionH: sliceH,
-        elements: options.elements,
-        loadedImages,
-        visual,
-        includeDotGrid: options.includeDotGrid,
-        autoAdjustLightStrokes: options.autoAdjustLightStrokes,
-        scale: 2,
-      });
-      pdf.addImage(dataUrl, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+  } finally {
+    for (const cleanup of cleanupFns) {
+      cleanup();
     }
-
-    pdf.save(filename);
-    return;
   }
-
-  // Fit single PDF page cleanly to the content's proportions
-  const isLandscape = regionW > regionH;
-  const pdfW = isLandscape ? 297 : 210;
-  const pdfH = Math.max(90, Number(((pdfW * regionH) / regionW).toFixed(1)));
-
-  const pdf = new jsPDF({
-    orientation: isLandscape ? 'landscape' : 'portrait',
-    unit: 'mm',
-    format: [pdfW, pdfH],
-  });
-
-  const dataUrl = renderRegionToDataUrl({
-    regionX,
-    regionY,
-    regionW,
-    regionH,
-    elements: options.elements,
-    loadedImages,
-    visual,
-    includeDotGrid: options.includeDotGrid,
-    autoAdjustLightStrokes: options.autoAdjustLightStrokes,
-    scale: 2,
-  });
-
-  pdf.addImage(dataUrl, 'PNG', 0, 0, pdfW, pdfH, undefined, 'FAST');
-  pdf.save(filename);
 }
