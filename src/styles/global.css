@@ -1181,10 +1181,11 @@ select:focus-visible {
 }
 
 .upcoming-date-chip {
-  min-width: 46px;
-  padding: 4px 7px;
-  border-radius: 9px;
-  background-color: var(--bg-surface-alt);
+  min-width: 54px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 11%, transparent);
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -1192,10 +1193,19 @@ select:focus-visible {
   font-weight: 700;
   text-align: center;
   flex-shrink: 0;
+  transition: background-color var(--transition), border-color var(--transition);
 }
 
 .upcoming-date-chip.is-exam {
-  background-color: var(--warm-honey-soft);
+  background-color: color-mix(in srgb, var(--warm-honey) 16%, transparent);
+  border-color: color-mix(in srgb, var(--warm-honey) 36%, transparent);
+  color: #7c510e;
+}
+
+[data-theme='dark'] .upcoming-date-chip.is-exam {
+  background-color: color-mix(in srgb, var(--warm-honey) 18%, transparent);
+  border-color: color-mix(in srgb, var(--warm-honey) 40%, transparent);
+  color: #f4ca80;
 }
 
 .upcoming-mini-text {
@@ -1868,6 +1878,7 @@ select:focus-visible {
   min-height: 64px;
   padding: 8px 7px;
   border-radius: var(--radius-sm);
+  border: 1px solid transparent;
   background-color: transparent;
   display: flex;
   flex-direction: column;
@@ -1875,23 +1886,38 @@ select:focus-visible {
   justify-content: space-between;
   gap: 6px;
   text-align: left;
-  transition: background-color var(--transition), transform 120ms ease;
+  transition: background-color var(--transition), border-color var(--transition),
+    transform 120ms ease;
 }
 
 .cal-day-btn.has-items {
-  background-color: var(--bg-primary);
+  background-color: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  border-color: color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 
 .cal-day-btn:hover {
   background-color: var(--bg-surface-alt);
+  border-color: var(--border-subtle);
 }
 
 .cal-day-btn.is-today:not(.is-selected) {
-  background-color: var(--warm-honey-soft);
+  background-color: color-mix(in srgb, var(--warm-honey) 16%, transparent);
+  border-color: color-mix(in srgb, var(--warm-honey) 40%, transparent);
 }
 
 .cal-day-btn.is-selected {
-  background-color: var(--accent-soft);
+  background-color: color-mix(in srgb, var(--accent-primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent-primary) 44%, transparent);
+}
+
+[data-theme='dark'] .cal-day-btn.is-today:not(.is-selected) {
+  background-color: color-mix(in srgb, var(--warm-honey) 18%, transparent);
+  border-color: color-mix(in srgb, var(--warm-honey) 42%, transparent);
+}
+
+[data-theme='dark'] .cal-day-btn.is-selected {
+  background-color: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+  border-color: color-mix(in srgb, var(--accent-primary) 48%, transparent);
 }
 
 .cal-day-top {
@@ -1911,11 +1937,19 @@ select:focus-visible {
 }
 
 .cal-day-btn.is-today:not(.is-selected) .cal-day-number {
-  color: var(--text-primary);
+  color: #7c510e;
+}
+
+[data-theme='dark'] .cal-day-btn.is-today:not(.is-selected) .cal-day-number {
+  color: #f4ca80;
 }
 
 .cal-day-btn.is-selected .cal-day-number {
-  color: var(--accent-primary);
+  color: #3a5d2e;
+}
+
+[data-theme='dark'] .cal-day-btn.is-selected .cal-day-number {
+  color: #a9d595;
 }
 
 .cal-day-count {
@@ -3010,7 +3044,8 @@ select:focus-visible {
   flex-wrap: wrap;
   gap: 10px;
   padding: 14px 20px 20px;
-  background-color: var(--bg-surface);
+  background: transparent;
+  border-top: 1px solid var(--border-subtle);
 }
 
 @media (min-width: 640px) {
@@ -7658,6 +7693,22 @@ select:focus-visible {
 :root[data-glass='glass'] .heatmap-legend-swatch.level-0 {
   background-color: var(--heatmap-0);
   border: 1px solid var(--glass-heatmap-0-border);
+}
+
+/* Calendar highlighted cells & Modal Footer refinement in subtle/glass modes */
+:root[data-glass='subtle'] .cal-day-btn.is-today:not(.is-selected),
+:root[data-glass='glass'] .cal-day-btn.is-today:not(.is-selected),
+:root[data-glass='subtle'] .cal-day-btn.is-selected,
+:root[data-glass='glass'] .cal-day-btn.is-selected,
+:root[data-glass='subtle'] .upcoming-date-chip.is-exam,
+:root[data-glass='glass'] .upcoming-date-chip.is-exam {
+  box-shadow: var(--glass-control-highlight);
+}
+
+:root[data-glass='subtle'] .modal-footer,
+:root[data-glass='glass'] .modal-footer {
+  background: transparent;
+  border-top-color: var(--glass-subcard-border);
 }
 
 /* Keep progress bar tracks & OFF toggle switches legible over bright glass surfaces */
