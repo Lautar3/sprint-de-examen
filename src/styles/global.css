@@ -5869,7 +5869,18 @@ select:focus-visible {
     0 0 26px rgba(107, 144, 92, 0.55),
     0 0 0 9999px rgba(14, 12, 10, 0.65);
   pointer-events: none;
-  transition: top 260ms ease, left 260ms ease, width 260ms ease, height 260ms ease;
+  transition: top 260ms ease, left 260ms ease, width 260ms ease,
+    height 260ms ease, box-shadow 240ms ease;
+}
+
+.tour-overlay-root.is-glass-preview .tour-spotlight {
+  box-shadow: 0 0 0 4px rgba(107, 144, 92, 0.42),
+    0 0 24px rgba(107, 144, 92, 0.58),
+    0 0 0 9999px rgba(14, 12, 10, 0.24);
+}
+
+.tour-overlay-root.is-glass-preview .tour-backdrop-dim {
+  background-color: rgba(14, 12, 10, 0.24);
 }
 
 .tour-card-wrap {
@@ -6028,6 +6039,21 @@ select:focus-visible {
 .tour-desc {
   font-size: 13.5px;
   line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tour-glass-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-primary);
+}
+
+.tour-glass-picker-label {
+  font-size: 12px;
+  font-weight: 700;
   color: var(--text-secondary);
 }
 
@@ -7460,12 +7486,16 @@ select:focus-visible {
 
 /* Keep progress bar tracks & OFF toggle switches legible over bright glass surfaces */
 :root:not([data-theme='dark'])[data-glass='subtle'] .progress-track,
-:root:not([data-theme='dark'])[data-glass='glass'] .progress-track {
+:root:not([data-theme='dark'])[data-glass='glass'] .progress-track,
+:root:not([data-theme='dark'])[data-glass='subtle'] .tour-progress-track,
+:root:not([data-theme='dark'])[data-glass='glass'] .tour-progress-track {
   background-color: rgba(35, 65, 45, 0.12);
 }
 
 :root[data-theme='dark'][data-glass='subtle'] .progress-track,
-:root[data-theme='dark'][data-glass='glass'] .progress-track {
+:root[data-theme='dark'][data-glass='glass'] .progress-track,
+:root[data-theme='dark'][data-glass='subtle'] .tour-progress-track,
+:root[data-theme='dark'][data-glass='glass'] .tour-progress-track {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -7504,6 +7534,8 @@ select:focus-visible {
 :root[data-glass='glass'] .support-link-card,
 :root[data-glass='subtle'] .tour-mascot-wrap,
 :root[data-glass='glass'] .tour-mascot-wrap,
+:root[data-glass='subtle'] .tour-glass-picker,
+:root[data-glass='glass'] .tour-glass-picker,
 :root[data-glass='subtle'] .datepicker-popover,
 :root[data-glass='glass'] .datepicker-popover {
   background-color: var(--glass-subcard-bg);

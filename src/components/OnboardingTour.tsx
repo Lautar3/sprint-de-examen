@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, FastForward, Sparkles, X } from 'lucide-react';
-import type { NavTab } from '../types/exam';
+import type { GlassLevel, NavTab } from '../types/exam';
 import { CactusMascot } from './CactusMascot';
 
 export const HIDE_TUTORIAL_STORAGE_KEY = 'brotea_hide_tutorial';
@@ -28,9 +28,16 @@ interface TourStep {
   tab?: NavTab;
   target?: string;
   inPage?: boolean;
+  interactive?: 'glass';
   title: string;
   description: string;
 }
+
+const GLASS_LEVEL_OPTIONS: readonly { id: GlassLevel; label: string }[] = [
+  { id: 'solid', label: 'Sólido' },
+  { id: 'subtle', label: 'Sutil' },
+  { id: 'glass', label: 'Cristal' },
+];
 
 const TOUR_STEPS: readonly TourStep[] = [
   {
@@ -144,6 +151,16 @@ const TOUR_STEPS: readonly TourStep[] = [
     description:
       'Desde el ícono de engranaje podés cambiar entre tema claro y oscuro, ver tu cuenta conectada o volver a iniciar este tutorial cuando quieras.',
   },
+  {
+    id: 'ajustes-glass',
+    stage: 'Ajustes',
+    tab: 'dashboard',
+    target: 'ajustes',
+    interactive: 'glass',
+    title: 'Elegí tu estilo visual',
+    description:
+      'Podés elegir entre Sólido, Sutil y Cristal para darle efecto vidrio a la app. Probalo ahora mismo acá abajo; siempre podés cambiarlo junto al tema claro/oscuro y el fondo desde Configuración.',
+  },
 ];
 
 interface SpotlightRect {
@@ -183,12 +200,16 @@ function measureElementRect(el: HTMLElement | null): SpotlightRect | null {
 
 interface OnboardingTourProps {
   onSelectTab: (tab: NavTab) => void;
+  glassLevel: GlassLevel;
+  onChangeGlassLevel: (level: GlassLevel) => void;
   onClose: () => void;
   onPreferenceChange?: (hide: boolean) => void;
 }
 
 export function OnboardingTour({
   onSelectTab,
+  glassLevel,
+  onChangeGlassLevel,
   onClose,
   onPreferenceChange,
 }: OnboardingTourProps) {
@@ -205,6 +226,7 @@ export function OnboardingTour({
   const currentStep = TOUR_STEPS[stepIndex] ?? TOUR_STEPS[0];
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === TOUR_STEPS.length - 1;
+  const isGlassPreviewStep = currentStep.interactive === 'glass';
   const progressPercent = Math.round(((stepIndex + 1) / TOUR_STEPS.length) * 100);
 
   // First step index of the next distinct stage (for "Saltar etapa")
@@ -387,7 +409,7 @@ export function OnboardingTour({
 
   return createPortal(
     <div
-      className="tour-overlay-root"
+      className={`tour-overlay-root ${isGlassPreviewStep ? 'is-glass-preview' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="tour-step-title"
@@ -465,6 +487,34 @@ export function OnboardingTour({
               <p className="tour-desc">{currentStep.description}</p>
             </div>
           </div>
+
+          {isGlassPreviewStep && (
+            <div className="tour-glass-picker">
+              <span className="tour-glass-picker-label">
+                Probá la transparencia en vivo
+              </span>
+              <div
+                className="segmented-control settings-glass-control"
+                role="radiogroup"
+                aria-label="Nivel de transparencia"
+              >
+                {GLASS_LEVEL_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={glassLevel === option.id}
+                    className={`segmented-btn settings-glass-btn ${
+                      glassLevel === option.id ? 'is-active' : ''
+                    }`}
+                    onClick={() => onChangeGlassLevel(option.id)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Navigation Controls */}
           <div className="tour-actions">

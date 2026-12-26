@@ -452,6 +452,8 @@ export function App() {
       {isTourOpen && (
         <OnboardingTour
           onSelectTab={handleSelectTab}
+          glassLevel={glassLevel}
+          onChangeGlassLevel={setGlassLevel}
           onClose={() => setIsTourOpen(false)}
           onPreferenceChange={(hide) => setShowTutorialOnStart(!hide)}
         />
