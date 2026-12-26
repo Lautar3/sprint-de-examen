@@ -6822,3 +6822,587 @@ select:focus-visible {
   color: var(--text-secondary);
   text-align: center;
 }
+
+/* ==========================================================================
+   Settings Transparency Control & Modern Frutiger Aero Glass System
+   Levels: data-glass="solid" | "subtle" | "glass"
+   ========================================================================== */
+
+.settings-glass-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-primary);
+}
+
+.settings-glass-control {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+.settings-glass-btn {
+  width: 100%;
+  padding: 6px 10px;
+  text-align: center;
+}
+
+/* Default / Solid tokens (100% opaque, zero blur or extra specular shine) */
+:root,
+:root[data-glass='solid'] {
+  --glass-surface-bg: var(--bg-surface);
+  --glass-overlay-bg: var(--bg-surface);
+  --glass-input-bg: var(--bg-primary);
+  --glass-banner-bg: var(--accent-soft);
+  --glass-footer-bg: color-mix(in srgb, var(--bg-surface) 78%, var(--bg-primary));
+  --glass-blur: none;
+  --glass-border-color: transparent;
+  --glass-highlight: none;
+  --glass-surface-shadow: none;
+  --glass-elevated-shadow: var(--shadow-subtle);
+  --glass-subcard-bg: var(--bg-primary);
+  --glass-subcard-accent-bg: var(--accent-soft);
+  --glass-subcard-honey-bg: var(--warm-honey-soft);
+  --glass-subcard-border: transparent;
+  --glass-segmented-bg: var(--bg-surface-alt);
+  --glass-btn-primary-sheen: none;
+  --glass-btn-primary-shadow: none;
+  --glass-active-sheen: none;
+  --glass-active-shadow: none;
+  --glass-badge-sheen: none;
+  --glass-badge-shadow: none;
+  --glass-ambient-bg: none;
+}
+
+/* Subtle Glass — Light Theme (~70% opacity, subtle contrast & depth) */
+:root:not([data-theme='dark'])[data-glass='subtle'] {
+  --bg-primary: #ECEEE8;
+  --glass-surface-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(251, 248, 241, 0.64) 100%
+  );
+  --glass-overlay-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(251, 248, 241, 0.76) 100%
+  );
+  --glass-input-bg: rgba(255, 255, 255, 0.80);
+  --glass-banner-bg: linear-gradient(
+    145deg,
+    rgba(223, 240, 224, 0.78) 0%,
+    rgba(210, 232, 220, 0.66) 100%
+  );
+  --glass-footer-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.74) 0%,
+    rgba(248, 250, 246, 0.62) 100%
+  );
+  --glass-blur: blur(6px) saturate(145%);
+  --glass-border-color: rgba(255, 255, 255, 0.74);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  --glass-surface-shadow: 0 8px 24px rgba(30, 55, 38, 0.08),
+    0 1px 4px rgba(30, 55, 38, 0.05),
+    0 0 0 1px rgba(35, 65, 45, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  --glass-elevated-shadow: 0 14px 36px rgba(30, 55, 38, 0.12),
+    0 2px 8px rgba(30, 55, 38, 0.06),
+    0 0 0 1px rgba(35, 65, 45, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --glass-subcard-bg: rgba(242, 246, 241, 0.62);
+  --glass-subcard-accent-bg: rgba(218, 238, 220, 0.66);
+  --glass-subcard-honey-bg: rgba(246, 232, 198, 0.66);
+  --glass-subcard-border: rgba(35, 65, 45, 0.08);
+  --glass-segmented-bg: rgba(232, 238, 230, 0.64);
+  --glass-ambient-bg:
+    radial-gradient(ellipse 62% 54% at 14% 16%, rgba(116, 198, 157, 0.28), transparent 64%),
+    radial-gradient(ellipse 64% 58% at 72% 38%, rgba(125, 211, 252, 0.25), transparent 66%),
+    radial-gradient(ellipse 62% 54% at 44% 82%, rgba(190, 227, 160, 0.22), transparent 66%),
+    radial-gradient(ellipse 50% 46% at 88% 80%, rgba(116, 198, 157, 0.18), transparent 65%);
+}
+
+/* Subtle Glass — Dark Theme (~67% opacity, blur(6px) saturate(140%)) */
+:root[data-theme='dark'][data-glass='subtle'] {
+  --glass-blur: blur(6px) saturate(140%);
+  --glass-surface-bg: linear-gradient(
+    135deg,
+    rgba(42, 46, 42, 0.72) 0%,
+    rgba(28, 31, 29, 0.62) 100%
+  );
+  --glass-overlay-bg: linear-gradient(
+    135deg,
+    rgba(40, 44, 40, 0.84) 0%,
+    rgba(28, 31, 29, 0.76) 100%
+  );
+  --glass-input-bg: rgba(24, 28, 25, 0.74);
+  --glass-banner-bg: linear-gradient(
+    135deg,
+    rgba(44, 62, 46, 0.74) 0%,
+    rgba(32, 46, 36, 0.64) 100%
+  );
+  --glass-footer-bg: linear-gradient(
+    135deg,
+    rgba(40, 44, 40, 0.70) 0%,
+    rgba(26, 29, 27, 0.60) 100%
+  );
+  --glass-border-color: rgba(255, 255, 255, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --glass-surface-shadow: 0 8px 26px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --glass-elevated-shadow: 0 16px 38px rgba(0, 0, 0, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --glass-subcard-bg: rgba(20, 24, 21, 0.48);
+  --glass-subcard-accent-bg: rgba(42, 60, 44, 0.56);
+  --glass-subcard-honey-bg: rgba(62, 49, 32, 0.56);
+  --glass-subcard-border: rgba(255, 255, 255, 0.09);
+  --glass-segmented-bg: rgba(20, 24, 21, 0.52);
+  --glass-ambient-bg:
+    radial-gradient(ellipse 58% 52% at 12% 14%, rgba(34, 139, 94, 0.18), transparent 64%),
+    radial-gradient(ellipse 54% 50% at 86% 24%, rgba(20, 120, 135, 0.14), transparent 64%),
+    radial-gradient(ellipse 56% 50% at 46% 88%, rgba(74, 124, 68, 0.14), transparent 66%);
+}
+
+/* Crystal Glass (Frutiger Aero moderno) — Light Theme (deep backdrop + beveled white crystal) */
+:root:not([data-theme='dark'])[data-glass='glass'] {
+  --bg-primary: #E5EBE4;
+  --text-primary: #221B15;
+  --text-secondary: #4D453B;
+  --glass-surface-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.58) 0%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+  --glass-overlay-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(246, 252, 248, 0.66) 100%
+  );
+  --glass-input-bg: rgba(255, 255, 255, 0.78);
+  --glass-banner-bg: linear-gradient(
+    145deg,
+    rgba(218, 242, 224, 0.66) 0%,
+    rgba(198, 232, 224, 0.46) 100%
+  );
+  --glass-footer-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(244, 251, 247, 0.28) 100%
+  );
+  --glass-blur: blur(10px) saturate(190%);
+  --glass-border-color: rgba(255, 255, 255, 0.85);
+  --glass-highlight: inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.35);
+  --glass-surface-shadow: 0 10px 30px rgba(30, 55, 38, 0.11),
+    0 2px 6px rgba(30, 55, 38, 0.06),
+    0 0 0 1px rgba(35, 65, 45, 0.10),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.35);
+  --glass-elevated-shadow: 0 18px 42px rgba(30, 55, 38, 0.16),
+    0 3px 10px rgba(30, 55, 38, 0.08),
+    0 0 0 1px rgba(35, 65, 45, 0.12),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.38);
+  --glass-subcard-bg: rgba(242, 247, 243, 0.54);
+  --glass-subcard-accent-bg: rgba(210, 236, 216, 0.62);
+  --glass-subcard-honey-bg: rgba(247, 230, 192, 0.62);
+  --glass-subcard-border: rgba(35, 65, 45, 0.09);
+  --glass-segmented-bg: rgba(232, 240, 234, 0.62);
+  --glass-btn-primary-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.08) 48%,
+    rgba(0, 0, 0, 0.06) 100%
+  );
+  --glass-btn-primary-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.62),
+    0 5px 14px rgba(58, 102, 54, 0.26);
+  --glass-active-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.54) 0%,
+    rgba(255, 255, 255, 0.10) 55%,
+    rgba(86, 125, 70, 0.04) 100%
+  );
+  --glass-active-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85),
+    0 3px 10px rgba(30, 50, 35, 0.09);
+  --glass-badge-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.48) 0%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  --glass-badge-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 2px 6px rgba(30, 50, 35, 0.07);
+  --glass-ambient-bg:
+    radial-gradient(ellipse 62% 54% at 14% 16%, rgba(116, 198, 157, 0.45), transparent 64%),
+    radial-gradient(ellipse 64% 58% at 72% 38%, rgba(125, 211, 252, 0.42), transparent 66%),
+    radial-gradient(ellipse 62% 54% at 44% 82%, rgba(190, 227, 160, 0.36), transparent 66%),
+    radial-gradient(ellipse 50% 46% at 88% 80%, rgba(116, 198, 157, 0.30), transparent 65%);
+}
+
+/* Crystal Glass — Dark Theme */
+:root[data-theme='dark'][data-glass='glass'] {
+  --glass-blur: blur(9px) saturate(180%);
+  --text-primary: #F7F5F0;
+  --text-secondary: #C2BCB2;
+  --glass-surface-bg: linear-gradient(
+    135deg,
+    rgba(42, 48, 42, 0.50) 0%,
+    rgba(22, 26, 23, 0.30) 100%
+  );
+  --glass-overlay-bg: linear-gradient(
+    135deg,
+    rgba(38, 44, 39, 0.78) 0%,
+    rgba(22, 26, 23, 0.66) 100%
+  );
+  --glass-input-bg: rgba(20, 24, 21, 0.70);
+  --glass-banner-bg: linear-gradient(
+    135deg,
+    rgba(44, 68, 50, 0.56) 0%,
+    rgba(24, 42, 34, 0.40) 100%
+  );
+  --glass-footer-bg: linear-gradient(
+    135deg,
+    rgba(42, 48, 42, 0.48) 0%,
+    rgba(22, 26, 23, 0.30) 100%
+  );
+  --glass-border-color: rgba(255, 255, 255, 0.16);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --glass-surface-shadow: 0 10px 32px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --glass-elevated-shadow: 0 18px 44px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --glass-subcard-bg: rgba(18, 22, 19, 0.42);
+  --glass-subcard-accent-bg: rgba(38, 60, 44, 0.50);
+  --glass-subcard-honey-bg: rgba(64, 50, 30, 0.50);
+  --glass-subcard-border: rgba(255, 255, 255, 0.12);
+  --glass-segmented-bg: rgba(16, 20, 17, 0.46);
+  --glass-btn-primary-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.05) 48%,
+    rgba(0, 0, 0, 0.12) 100%
+  );
+  --glass-btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 5px 16px rgba(0, 0, 0, 0.36);
+  --glass-active-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.03) 55%,
+    rgba(0, 0, 0, 0.06) 100%
+  );
+  --glass-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 3px 12px rgba(0, 0, 0, 0.28);
+  --glass-badge-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  --glass-badge-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 2px 8px rgba(0, 0, 0, 0.26);
+  --glass-ambient-bg:
+    radial-gradient(ellipse 58% 52% at 12% 14%, rgba(34, 139, 94, 0.28), transparent 64%),
+    radial-gradient(ellipse 54% 50% at 86% 24%, rgba(20, 120, 135, 0.22), transparent 64%),
+    radial-gradient(ellipse 56% 50% at 46% 88%, rgba(74, 124, 68, 0.22), transparent 66%);
+}
+
+/* Fixed Ambient Organic Gradient Layer (stays anchored while glass cards scroll over it) */
+:root[data-glass='subtle'] .app-shell::before,
+:root[data-glass='glass'] .app-shell::before,
+:root[data-glass='subtle'] .auth-shell::before,
+:root[data-glass='glass'] .auth-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: var(--glass-ambient-bg);
+  background-repeat: no-repeat;
+}
+
+/* Slightly boost botanical pattern visibility in translucent modes so icons refract softly behind glass */
+:root:not([data-theme='dark'])[data-glass='subtle'] .bg-nature-pattern {
+  opacity: 0.155;
+}
+
+:root[data-theme='dark'][data-glass='subtle'] .bg-nature-pattern {
+  opacity: 0.065;
+}
+
+:root:not([data-theme='dark'])[data-glass='glass'] .bg-nature-pattern {
+  opacity: 0.22;
+}
+
+:root[data-theme='dark'][data-glass='glass'] .bg-nature-pattern {
+  opacity: 0.095;
+}
+
+/* Main Cards across Dashboard, Stats, Calendar, Schedule, Notes, Sprint, Auth & Splash */
+:root[data-glass='subtle'] .surface-card,
+:root[data-glass='glass'] .surface-card,
+:root[data-glass='subtle'] .timer-card,
+:root[data-glass='glass'] .timer-card,
+:root[data-glass='subtle'] .auth-card,
+:root[data-glass='glass'] .auth-card {
+  background: var(--glass-surface-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border-color);
+  box-shadow: var(--glass-surface-shadow);
+}
+
+:root[data-glass='subtle'] .exam-card:hover,
+:root[data-glass='glass'] .exam-card:hover {
+  background: var(--glass-surface-bg);
+}
+
+/* Navigation Chrome: Sidebar, Header, Mobile Bottom Bar, Footer & PWA Install Banner */
+:root[data-glass='subtle'] .sidebar,
+:root[data-glass='glass'] .sidebar {
+  background: var(--glass-surface-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-right: 1px solid var(--glass-border-color);
+  box-shadow: var(--glass-highlight);
+}
+
+:root[data-glass='subtle'] .mobile-header,
+:root[data-glass='glass'] .mobile-header {
+  background: var(--glass-surface-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-border-color);
+  box-shadow: var(--glass-highlight);
+}
+
+:root[data-glass='subtle'] .bottom-nav,
+:root[data-glass='glass'] .bottom-nav {
+  background: var(--glass-surface-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--glass-border-color);
+  box-shadow: var(--glass-highlight);
+}
+
+:root[data-glass='subtle'] .app-footer,
+:root[data-glass='glass'] .app-footer {
+  background: var(--glass-footer-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-top-color: var(--glass-border-color);
+  box-shadow: var(--glass-highlight);
+}
+
+:root[data-glass='subtle'] .install-banner,
+:root[data-glass='glass'] .install-banner {
+  background: var(--glass-banner-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom-color: var(--glass-border-color);
+  box-shadow: var(--glass-highlight);
+}
+
+/* Modals, Popovers, Context Menus, Floating Status Toasts, Tutorial Bubble & Whiteboard Floating Bars */
+:root[data-glass='subtle'] .modal-card,
+:root[data-glass='glass'] .modal-card,
+:root[data-glass='subtle'] .context-menu,
+:root[data-glass='glass'] .context-menu,
+:root[data-glass='subtle'] .tour-card,
+:root[data-glass='glass'] .tour-card,
+:root[data-glass='subtle'] .auth-theme-btn,
+:root[data-glass='glass'] .auth-theme-btn,
+:root[data-glass='subtle'] .wb-topbar,
+:root[data-glass='glass'] .wb-topbar,
+:root[data-glass='subtle'] .wb-toolbar,
+:root[data-glass='glass'] .wb-toolbar,
+:root[data-glass='subtle'] .wb-theme-popover,
+:root[data-glass='glass'] .wb-theme-popover,
+:root[data-glass='subtle'] .wb-tool-popover,
+:root[data-glass='glass'] .wb-tool-popover,
+:root[data-glass='subtle'] .wb-image-action-bar,
+:root[data-glass='glass'] .wb-image-action-bar,
+:root[data-glass='subtle'] .wb-zoom-bar,
+:root[data-glass='glass'] .wb-zoom-bar {
+  background: var(--glass-overlay-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border-color);
+  box-shadow: var(--glass-elevated-shadow);
+}
+
+:root[data-glass='subtle'] .network-status-wrap.is-floating .network-status-pill,
+:root[data-glass='glass'] .network-status-wrap.is-floating .network-status-pill {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border-color);
+  box-shadow: var(--glass-surface-shadow);
+}
+
+:root[data-glass='glass'] .network-status-wrap.is-floating .network-status-pill.is-offline {
+  background-color: color-mix(in srgb, var(--warm-honey-soft) 72%, transparent);
+}
+
+:root[data-glass='glass'] .network-status-wrap.is-floating .network-status-pill.is-syncing {
+  background-color: color-mix(in srgb, var(--bg-surface-alt) 72%, transparent);
+}
+
+:root[data-glass='glass'] .network-status-wrap.is-floating .network-status-pill.is-synced {
+  background-color: color-mix(in srgb, var(--accent-soft) 72%, transparent);
+}
+
+@media (max-width: 767px) {
+  :root[data-glass='subtle'] .wb-topbar,
+  :root[data-glass='glass'] .wb-topbar {
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    box-shadow: var(--glass-highlight);
+  }
+}
+
+/* Inputs & Form Controls: ~70%–76% opacity for effortless legibility over complex backgrounds */
+:root[data-glass='subtle'] .input-field,
+:root[data-glass='glass'] .input-field,
+:root[data-glass='subtle'] .textarea-field,
+:root[data-glass='glass'] .textarea-field,
+:root[data-glass='subtle'] .auth-input,
+:root[data-glass='glass'] .auth-input,
+:root[data-glass='subtle'] .datepicker-trigger,
+:root[data-glass='glass'] .datepicker-trigger,
+:root[data-glass='subtle'] .wb-title-input,
+:root[data-glass='glass'] .wb-title-input {
+  background-color: var(--glass-input-bg);
+  border: 1px solid var(--glass-subcard-border);
+}
+
+:root[data-glass='subtle'] .segmented-control,
+:root[data-glass='glass'] .segmented-control {
+  background-color: var(--glass-segmented-bg);
+  border: 1px solid var(--glass-subcard-border);
+}
+
+/* Inner Sub-Cards & Nested Panels: soft translucent fills + thin borders, ZERO nested backdrop-filter */
+:root[data-glass='subtle'] .kpi-tile,
+:root[data-glass='glass'] .kpi-tile,
+:root[data-glass='subtle'] .detail-sprint-banner,
+:root[data-glass='glass'] .detail-sprint-banner,
+:root[data-glass='subtle'] .settings-tour-banner,
+:root[data-glass='glass'] .settings-tour-banner,
+:root[data-glass='subtle'] .settings-theme-card:not(.is-selected),
+:root[data-glass='glass'] .settings-theme-card:not(.is-selected),
+:root[data-glass='subtle'] .settings-glass-row,
+:root[data-glass='glass'] .settings-glass-row,
+:root[data-glass='subtle'] .settings-account-card,
+:root[data-glass='glass'] .settings-account-card,
+:root[data-glass='subtle'] .pdf-toggle-row,
+:root[data-glass='glass'] .pdf-toggle-row,
+:root[data-glass='subtle'] .pdf-checkbox-row,
+:root[data-glass='glass'] .pdf-checkbox-row,
+:root[data-glass='subtle'] .pdf-bg-option:not(.is-selected),
+:root[data-glass='glass'] .pdf-bg-option:not(.is-selected),
+:root[data-glass='subtle'] .support-option-card,
+:root[data-glass='glass'] .support-option-card,
+:root[data-glass='subtle'] .support-link-card,
+:root[data-glass='glass'] .support-link-card,
+:root[data-glass='subtle'] .tour-mascot-wrap,
+:root[data-glass='glass'] .tour-mascot-wrap,
+:root[data-glass='subtle'] .datepicker-popover,
+:root[data-glass='glass'] .datepicker-popover {
+  background-color: var(--glass-subcard-bg);
+  border: 1px solid var(--glass-subcard-border);
+}
+
+:root[data-glass='subtle'] .kpi-tile.is-accent,
+:root[data-glass='glass'] .kpi-tile.is-accent {
+  background-color: var(--glass-subcard-accent-bg);
+}
+
+:root[data-glass='subtle'] .kpi-tile.is-honey,
+:root[data-glass='glass'] .kpi-tile.is-honey {
+  background-color: var(--glass-subcard-honey-bg);
+}
+
+:root[data-glass='subtle'] .schedule-week-header,
+:root[data-glass='glass'] .schedule-week-header {
+  background: var(--glass-overlay-bg);
+}
+
+/* Subtle Glossy Sheen ONLY in Crystal ("glass") Mode: primary buttons, active tabs/nav, featured badges */
+:root[data-glass='glass'] .btn-primary,
+:root[data-glass='glass'] .auth-google-btn,
+:root[data-glass='glass'] .auth-primary-submit-btn,
+:root[data-glass='glass'] .install-banner-cta,
+:root[data-glass='glass'] .sidebar-profile-action.is-google,
+:root[data-glass='glass'] .segmented-btn.is-active,
+:root[data-glass='glass'] .schedule-mobile-day-pill.is-active {
+  background-image: var(--glass-btn-primary-sheen);
+  box-shadow: var(--glass-btn-primary-shadow);
+}
+
+:root[data-glass='glass'] .sidebar-nav-btn.is-active,
+:root[data-glass='glass'] .bottom-nav-btn.is-active,
+:root[data-glass='glass'] .settings-theme-card.is-selected {
+  background-image: var(--glass-active-sheen);
+  box-shadow: var(--glass-active-shadow);
+}
+
+:root[data-glass='glass'] .countdown-pill,
+:root[data-glass='glass'] .network-status-pill,
+:root[data-glass='glass'] .cat-badge {
+  background-image: var(--glass-badge-sheen);
+  box-shadow: var(--glass-badge-shadow);
+}
+
+/* Accessibility: Force solid opaque tokens when user prefers reduced transparency */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root:not([data-theme='dark'])[data-glass='subtle'],
+  :root:not([data-theme='dark'])[data-glass='glass'],
+  :root[data-theme='dark'][data-glass='subtle'],
+  :root[data-theme='dark'][data-glass='glass'] {
+    --glass-surface-bg: var(--bg-surface);
+    --glass-overlay-bg: var(--bg-surface);
+    --glass-input-bg: var(--bg-primary);
+    --glass-banner-bg: var(--accent-soft);
+    --glass-footer-bg: color-mix(in srgb, var(--bg-surface) 78%, var(--bg-primary));
+    --glass-blur: none;
+    --glass-border-color: transparent;
+    --glass-highlight: none;
+    --glass-surface-shadow: none;
+    --glass-elevated-shadow: var(--shadow-subtle);
+    --glass-subcard-bg: var(--bg-primary);
+    --glass-subcard-accent-bg: var(--accent-soft);
+    --glass-subcard-honey-bg: var(--warm-honey-soft);
+    --glass-subcard-border: transparent;
+    --glass-segmented-bg: var(--bg-surface-alt);
+    --glass-btn-primary-sheen: none;
+    --glass-btn-primary-shadow: none;
+    --glass-active-sheen: none;
+    --glass-active-shadow: none;
+    --glass-badge-sheen: none;
+    --glass-badge-shadow: none;
+    --glass-ambient-bg: none;
+  }
+
+  :root:not([data-theme='dark'])[data-glass='subtle'],
+  :root:not([data-theme='dark'])[data-glass='glass'] {
+    --bg-primary: #F2EADF;
+    --text-primary: #3A2E25;
+    --text-secondary: #756555;
+  }
+
+  :root[data-theme='dark'][data-glass='subtle'],
+  :root[data-theme='dark'][data-glass='glass'] {
+    --text-primary: #EFE6D8;
+    --text-secondary: #A69686;
+  }
+
+  :root:not([data-theme='dark'])[data-glass='subtle'] .bg-nature-pattern,
+  :root:not([data-theme='dark'])[data-glass='glass'] .bg-nature-pattern {
+    opacity: 0.105;
+  }
+
+  :root[data-theme='dark'][data-glass='subtle'] .bg-nature-pattern,
+  :root[data-theme='dark'][data-glass='glass'] .bg-nature-pattern {
+    opacity: 0.04;
+  }
+}

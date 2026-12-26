@@ -13,6 +13,7 @@ import { WhiteboardView } from './components/WhiteboardView';
 import { useAuth } from './context/AuthContext';
 import { useCalendarEvents } from './hooks/useCalendarEvents';
 import { useExamData } from './hooks/useExamData';
+import { useGlassLevel } from './hooks/useGlassLevel';
 import { useNotebooks } from './hooks/useNotebooks';
 import { useOnlineSync } from './hooks/useOnlineSync';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -58,6 +59,7 @@ function readInitialPatternEnabled(): boolean {
 
 export function App() {
   const { theme, toggleTheme } = useTheme();
+  const { glassLevel, setGlassLevel } = useGlassLevel();
   const { user, loading: authLoading, isGuest, isPasswordRecovery } = useAuth();
 
   const isAuthenticated = Boolean(user);
@@ -430,6 +432,8 @@ export function App() {
         <SettingsModal
           theme={theme}
           onToggleTheme={toggleTheme}
+          glassLevel={glassLevel}
+          onChangeGlassLevel={setGlassLevel}
           showPattern={showPattern}
           onTogglePattern={() => setShowPattern((prev) => !prev)}
           pomodoroSoundEnabled={pomodoroSoundEnabled}

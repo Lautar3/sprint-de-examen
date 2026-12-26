@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
-import type { ThemeMode } from '../types/exam';
+import type { GlassLevel, ThemeMode } from '../types/exam';
 import { playStudyCompleteSound, unlockAudio } from '../utils/pomodoroSound';
 import { CactusMascot } from './CactusMascot';
 import { ModalPortal } from './ModalPortal';
@@ -24,6 +24,8 @@ import { SupportModal } from './SupportModal';
 interface SettingsModalProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
+  glassLevel: GlassLevel;
+  onChangeGlassLevel: (level: GlassLevel) => void;
   showPattern: boolean;
   onTogglePattern: () => void;
   pomodoroSoundEnabled: boolean;
@@ -38,6 +40,8 @@ interface SettingsModalProps {
 export function SettingsModal({
   theme,
   onToggleTheme,
+  glassLevel,
+  onChangeGlassLevel,
   showPattern,
   onTogglePattern,
   pomodoroSoundEnabled,
@@ -182,6 +186,41 @@ export function SettingsModal({
               <Moon size={17} strokeWidth={1.85} />
               <span>Tema Oscuro</span>
             </button>
+          </div>
+
+          <div className="settings-glass-row">
+            <div>
+              <div className="form-label">Transparencia</div>
+              <div className="form-helper">
+                Elegí entre superficies sólidas o efecto cristal translúcido.
+              </div>
+            </div>
+            <div
+              className="segmented-control settings-glass-control"
+              role="radiogroup"
+              aria-label="Nivel de transparencia"
+            >
+              {(
+                [
+                  { id: 'solid', label: 'Sólido' },
+                  { id: 'subtle', label: 'Sutil' },
+                  { id: 'glass', label: 'Cristal' },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={glassLevel === option.id}
+                  className={`segmented-btn settings-glass-btn ${
+                    glassLevel === option.id ? 'is-active' : ''
+                  }`}
+                  onClick={() => onChangeGlassLevel(option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="pdf-toggle-row">

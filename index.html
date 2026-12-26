@@ -25,6 +25,11 @@
           if (saved === 'dark') {
             document.documentElement.setAttribute('data-theme', 'dark');
           }
+          var glass = localStorage.getItem('brotea_glass_level');
+          document.documentElement.setAttribute(
+            'data-glass',
+            glass === 'subtle' || glass === 'glass' ? glass : 'solid'
+          );
         } catch (e) {}
       })();
     </script>
