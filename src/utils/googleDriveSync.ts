@@ -199,17 +199,28 @@ function loadGoogleIdentityScript(): Promise<void> {
         resolve();
         return;
       }
-      existing.addEventListener('load', handleReady, { once: true });
-      existing.addEventListener('error', handleError, { once: true });
-      return;
+      if (existing.dataset.gisState === 'error') {
+        // Script previously failed (e.g., started offline); remove and re-inject cleanly
+        existing.remove();
+      } else {
+        existing.addEventListener('load', handleReady, { once: true });
+        existing.addEventListener('error', handleError, { once: true });
+        return;
+      }
     }
 
     const script = document.createElement('script');
     script.src = GIS_SCRIPT_SRC;
     script.async = true;
     script.defer = true;
-    script.onload = handleReady;
-    script.onerror = handleError;
+    script.onload = () => {
+      script.dataset.gisState = 'loaded';
+      handleReady();
+    };
+    script.onerror = () => {
+      script.dataset.gisState = 'error';
+      handleError();
+    };
     document.head.appendChild(script);
   });
 

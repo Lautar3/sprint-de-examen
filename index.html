@@ -18,7 +18,13 @@
       rel="stylesheet"
     />
     <title>Brotea</title>
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script
+      src="https://accounts.google.com/gsi/client"
+      async
+      defer
+      onload="this.dataset.gisState='loaded'"
+      onerror="this.dataset.gisState='error'"
+    ></script>
     <script>
       (function () {
         try {

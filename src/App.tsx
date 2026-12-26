@@ -31,6 +31,7 @@ import {
   readPomodoroSoundEnabled,
   writePomodoroSoundEnabled,
 } from './utils/pomodoroSound';
+import { preloadGoogleDriveClient } from './utils/googleDriveSync';
 
 type ActiveRoute =
   | { view: 'dashboard' }
@@ -140,6 +141,10 @@ export function App() {
   const [modalState, setModalState] = useState<SubjectModalState>({ open: false });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isTourOpen, setIsTourOpen] = useState(false);
+
+  useEffect(() => {
+    void preloadGoogleDriveClient();
+  }, []);
   const [showPattern, setShowPattern] = useState<boolean>(readInitialPatternEnabled);
   const [pomodoroSoundEnabled, setPomodoroSoundEnabled] = useState<boolean>(
     readPomodoroSoundEnabled

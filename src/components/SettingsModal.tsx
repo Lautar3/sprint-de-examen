@@ -118,10 +118,12 @@ export function SettingsModal({
   }, [user?.id, driveState.isConnected]);
 
   const handleConnectDrive = () => {
+    // Invoke synchronously as the very first action in the click handler
+    // so Edge/Chrome (normal & PWA) preserve transient user-gesture activation
+    const authPromise = connectGoogleDrive();
     setDriveFeedback(null);
     setDriveBusy('connect');
-    // Invoke synchronously inside click handler to preserve user-gesture activation in Edge/Chrome PWAs
-    void connectGoogleDrive()
+    void authPromise
       .then(() => {
         setDriveFeedback({
           kind: 'info',

@@ -665,10 +665,12 @@ export function WhiteboardView({
   }, []);
 
   const handleConnectDriveAndDownload = () => {
+    // Invoke synchronously as the very first action in the click handler
+    // so Edge/Chrome (normal & PWA) preserve transient user-gesture activation
+    const authPromise = connectGoogleDrive();
     setRelinkError(null);
     setIsConnectingDrive(true);
-    // Invoke synchronously inside click handler to preserve user-gesture activation in PWAs
-    void connectGoogleDrive()
+    void authPromise
       .then(() => {
         setPdfReloadNonce((n) => n + 1);
       })
