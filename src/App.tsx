@@ -100,6 +100,7 @@ export function App() {
     renameNotebook,
     changeNotebookColor,
     saveBoard,
+    attachDriveFileId,
     deleteNotebook,
   } = useNotebooks({ userId: activeUserId, enabled: isWorkspaceEnabled });
 
@@ -447,6 +448,7 @@ export function App() {
           }}
           onStartTutorialNow={() => setIsTourOpen(true)}
           pwaInstall={pwaInstall}
+          onSyncDriveAsset={attachDriveFileId}
           onClose={() => setIsSettingsOpen(false)}
         />
       )}

@@ -20,6 +20,7 @@ import type {
   NotebookColor,
 } from '../types/notes';
 import { deleteAssets } from '../utils/localAssets';
+import { deleteAssetFromDrive } from '../utils/googleDriveSync';
 
 const DB_NAME = 'sprint_examen_notes_db';
 const DB_VERSION = 1;
@@ -234,6 +235,22 @@ export function extractNotebookAssetIds(
   for (const el of elements) {
     if (el.type === 'image' && el.assetId) {
       ids.add(el.assetId);
+    }
+  }
+  return Array.from(ids);
+}
+
+export function extractNotebookDriveFileIds(
+  elements: BoardElement[],
+  pdfAsset?: LocalAssetMetadata | null
+): string[] {
+  const ids = new Set<string>();
+  if (pdfAsset?.driveFileId) {
+    ids.add(pdfAsset.driveFileId);
+  }
+  for (const el of elements) {
+    if (el.type === 'image' && el.driveFileId) {
+      ids.add(el.driveFileId);
     }
   }
   return Array.from(ids);
@@ -690,12 +707,69 @@ export const notesService = {
     return updated;
   },
 
+  async attachDriveFileIdToAsset(
+    assetId: string,
+    driveFileId: string,
+    userId?: string | null,
+    notebooksHint?: Notebook[]
+  ): Promise<Notebook[]> {
+    if (!assetId || !driveFileId) return [];
+
+    const sourceList =
+      notebooksHint && notebooksHint.length > 0
+        ? notebooksHint
+        : await this.getNotebooks(userId);
+
+    const updatedList: Notebook[] = [];
+
+    for (const nb of sourceList) {
+      const hasMatch =
+        nb.pdfAsset?.assetId === assetId ||
+        nb.elements.some((el) => el.type === 'image' && el.assetId === assetId);
+
+      if (!hasMatch) continue;
+
+      const nextElements = nb.elements.map((el) =>
+        el.type === 'image' && el.assetId === assetId
+          ? { ...el, driveFileId }
+          : el
+      );
+
+      const saved = await this.saveNotebookBoard(
+        nb.id,
+        {
+          elements: nextElements,
+          panX: nb.panX,
+          panY: nb.panY,
+          zoom: nb.zoom,
+          boardTheme: nb.boardTheme,
+          layoutMode: nb.layoutMode,
+          pageCount: nb.pageCount,
+          title: nb.title,
+        },
+        userId
+      );
+      updatedList.push(saved);
+    }
+
+    return updatedList;
+  },
+
   async deleteNotebook(
     id: string,
     userId?: string | null,
-    knownAssetIds?: string[]
+    knownAssetIds?: string[],
+    knownDriveFileIds?: string[]
   ): Promise<void> {
     const assetIdsToDelete = new Set<string>(knownAssetIds ?? []);
+    const driveIdsToDelete = new Set<string>(knownDriveFileIds ?? []);
+
+    const scheduleDriveDeletes = () => {
+      if (driveIdsToDelete.size === 0) return;
+      for (const driveFileId of driveIdsToDelete) {
+        void deleteAssetFromDrive(driveFileId);
+      }
+    };
 
     if (userId && supabase) {
       const cached = await readCachedNotebookByIdIDB(userId, id);
@@ -703,10 +777,14 @@ export const notesService = {
         for (const assetId of extractNotebookAssetIds(cached.elements, cached.pdfAsset)) {
           assetIdsToDelete.add(assetId);
         }
+        for (const driveId of extractNotebookDriveFileIds(cached.elements, cached.pdfAsset)) {
+          driveIdsToDelete.add(driveId);
+        }
       }
 
       await deleteCachedNotebookIDB(userId, id);
       await deleteAssets(assetIdsToDelete);
+      scheduleDriveDeletes();
 
       if (!isNavigatorOnline()) {
         enqueueOfflineOp({
@@ -746,9 +824,13 @@ export const notesService = {
       for (const assetId of extractNotebookAssetIds(existing.elements, existing.pdfAsset)) {
         assetIdsToDelete.add(assetId);
       }
+      for (const driveId of extractNotebookDriveFileIds(existing.elements, existing.pdfAsset)) {
+        driveIdsToDelete.add(driveId);
+      }
     }
     await deleteRaw(id);
     await deleteAssets(assetIdsToDelete);
+    scheduleDriveDeletes();
   },
 
   async setNotebookColor(

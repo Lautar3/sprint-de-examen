@@ -4164,6 +4164,19 @@ select:focus-visible {
   flex-shrink: 0;
 }
 
+.wb-missing-asset-icon.is-drive {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.wb-missing-asset-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .wb-missing-asset-text {
   display: flex;
   flex-direction: column;
@@ -6319,6 +6332,34 @@ select:focus-visible {
   color: var(--accent-primary);
   font-size: 11px;
   font-weight: 700;
+}
+
+.settings-drive-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-alt);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.settings-drive-status.is-connected {
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+}
+
+.settings-drive-status.is-warning {
+  background-color: var(--warm-honey-soft);
+  color: var(--warm-honey);
+}
+
+.settings-drive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .settings-account-left {

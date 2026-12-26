@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import {
+  Cloud,
+  CloudOff,
   Download,
   HardDrive,
   Heart,
+  Loader2,
   LogIn,
   LogOut,
   Moon,
   Play,
+  RefreshCw,
   Share,
   Smartphone,
   Sun,
@@ -18,8 +22,18 @@ import { useAuth } from '../context/AuthContext';
 import type { PWAInstallState } from '../hooks/usePWAInstall';
 import type { GlassLevel, ThemeMode } from '../types/exam';
 import {
+  connectGoogleDrive,
+  disconnectGoogleDrive,
+  getGoogleDriveState,
+  GoogleDriveAuthError,
+  subscribeGoogleDriveState,
+  syncPendingAssetsToDrive,
+  type GoogleDriveConnectionState,
+} from '../utils/googleDriveSync';
+import {
   formatStorageBytes,
   getStorageUsage,
+  listPendingDriveAssets,
   type StorageUsageEstimate,
 } from '../utils/localAssets';
 import { playStudyCompleteSound, unlockAudio } from '../utils/pomodoroSound';
@@ -40,6 +54,7 @@ interface SettingsModalProps {
   onToggleShowTutorialOnStart: (nextShow: boolean) => void;
   onStartTutorialNow: () => void;
   pwaInstall: PWAInstallState;
+  onSyncDriveAsset?: (assetId: string, driveFileId: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -56,6 +71,7 @@ export function SettingsModal({
   onToggleShowTutorialOnStart,
   onStartTutorialNow,
   pwaInstall,
+  onSyncDriveAsset,
   onClose,
 }: SettingsModalProps) {
   const { user, isGuest, signOut, isSupabaseConfigured } = useAuth();
@@ -64,19 +80,132 @@ export function SettingsModal({
   const [storageUsage, setStorageUsage] = useState<StorageUsageEstimate | null>(
     null
   );
+  const [driveState, setDriveState] = useState<GoogleDriveConnectionState>(() =>
+    getGoogleDriveState()
+  );
+  const [pendingDriveCount, setPendingDriveCount] = useState<number>(0);
+  const [driveBusy, setDriveBusy] = useState<'connect' | 'disconnect' | 'sync' | null>(
+    null
+  );
+  const [driveFeedback, setDriveFeedback] = useState<{
+    kind: 'info' | 'error';
+    text: string;
+  } | null>(null);
   const isDark = theme === 'dark';
 
   useEffect(() => {
+    return subscribeGoogleDriveState(() => {
+      setDriveState(getGoogleDriveState());
+    });
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
-    void getStorageUsage(user?.id ?? null).then((estimate) => {
+    void Promise.all([
+      getStorageUsage(user?.id ?? null),
+      listPendingDriveAssets(user?.id ?? null),
+    ]).then(([estimate, pending]) => {
       if (!cancelled) {
         setStorageUsage(estimate);
+        setPendingDriveCount(pending.length);
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, driveState.isConnected]);
+
+  const handleConnectDrive = async () => {
+    setDriveFeedback(null);
+    setDriveBusy('connect');
+    try {
+      await connectGoogleDrive();
+      setDriveFeedback({
+        kind: 'info',
+        text: 'Google Drive conectado. Los nuevos PDFs e imágenes se respaldarán en tu carpeta Brotea.',
+      });
+    } catch (err) {
+      setDriveFeedback({
+        kind: 'error',
+        text:
+          err instanceof Error && err.message
+            ? err.message
+            : 'No se pudo conectar con Google Drive.',
+      });
+    } finally {
+      setDriveBusy(null);
+    }
+  };
+
+  const handleDisconnectDrive = async () => {
+    setDriveFeedback(null);
+    setDriveBusy('disconnect');
+    try {
+      await disconnectGoogleDrive();
+      setDriveFeedback({
+        kind: 'info',
+        text: 'Google Drive desconectado. Tus archivos locales siguen disponibles en este dispositivo.',
+      });
+    } finally {
+      setDriveBusy(null);
+    }
+  };
+
+  const handleSyncDriveNow = async () => {
+    setDriveFeedback(null);
+    setDriveBusy('sync');
+    try {
+      const summary = await syncPendingAssetsToDrive({
+        userId: user?.id ?? null,
+        onAssetSynced: onSyncDriveAsset,
+        onProgress: (current, total, assetName) => {
+          setDriveFeedback({
+            kind: 'info',
+            text: `Subiendo ${current} de ${total}: ${assetName}...`,
+          });
+        },
+      });
+
+      const remaining = await listPendingDriveAssets(user?.id ?? null);
+      setPendingDriveCount(remaining.length);
+
+      if (summary.total === 0) {
+        setDriveFeedback({
+          kind: 'info',
+          text: 'Todos tus archivos locales ya están sincronizados con Google Drive.',
+        });
+      } else if (summary.authExpired) {
+        setDriveFeedback({
+          kind: 'error',
+          text: 'Tu sesión de Google Drive venció durante la sincronización. Volvé a conectarla para continuar.',
+        });
+      } else if (summary.failed > 0) {
+        setDriveFeedback({
+          kind: 'error',
+          text: `Se subieron ${summary.uploaded} de ${summary.total} archivos (${summary.failed} fallaron). Intentá nuevamente.`,
+        });
+      } else {
+        setDriveFeedback({
+          kind: 'info',
+          text: `¡Listo! Se sincronizaron ${summary.uploaded} ${
+            summary.uploaded === 1 ? 'archivo' : 'archivos'
+          } con tu Google Drive.`,
+        });
+      }
+    } catch (err) {
+      setDriveFeedback({
+        kind: 'error',
+        text:
+          err instanceof GoogleDriveAuthError
+            ? err.message
+            : err instanceof Error && err.message
+            ? err.message
+            : 'No se pudo completar la sincronización con Google Drive.',
+      });
+    } finally {
+      setDriveBusy(null);
+    }
+  };
 
   const meta = user?.user_metadata as Record<string, unknown> | undefined;
   const displayName = user
@@ -447,7 +576,144 @@ export function SettingsModal({
           </div>
         </section>
 
-        {/* 5. Cuenta conectada */}
+        {/* 5. Sincronización con Google Drive (opcional) */}
+        <section
+          className="settings-section"
+          aria-labelledby="settings-gdrive-heading"
+        >
+          <div className="settings-section-head">
+            <h3 id="settings-gdrive-heading" className="settings-section-title">
+              Sincronización con Google Drive
+            </h3>
+            <span
+              className={`settings-drive-status ${
+                driveState.isConnected
+                  ? 'is-connected'
+                  : driveState.needsReconnect
+                  ? 'is-warning'
+                  : ''
+              }`}
+            >
+              {driveState.isConnected
+                ? 'Conectado'
+                : driveState.needsReconnect
+                ? 'Sesión vencida'
+                : 'Desconectado'}
+            </span>
+          </div>
+
+          <div className="settings-storage-card">
+            <div className="settings-account-left">
+              <span
+                className={`sidebar-profile-avatar-fallback ${
+                  driveState.isConnected ? '' : 'is-guest'
+                }`}
+                aria-hidden="true"
+              >
+                {driveState.isConnected ? (
+                  <Cloud size={15} strokeWidth={1.85} />
+                ) : (
+                  <CloudOff size={15} strokeWidth={1.85} />
+                )}
+              </span>
+              <div className="settings-account-info">
+                <span className="settings-item-title">
+                  Google Drive personal (opcional)
+                </span>
+                <span className="settings-item-desc">
+                  {!driveState.isConfigured
+                    ? 'No configurado en este entorno (falta VITE_GOOGLE_CLIENT_ID). Tus archivos siguen guardándose en IndexedDB local.'
+                    : driveState.isConnected
+                    ? pendingDriveCount > 0
+                      ? `${pendingDriveCount} ${
+                          pendingDriveCount === 1
+                            ? 'archivo local pendiente'
+                            : 'archivos locales pendientes'
+                        } de subir a tu carpeta Brotea.`
+                      : 'Tus PDFs e imágenes locales se respaldan en tu carpeta Brotea para abrirlos en otros dispositivos.'
+                    : 'Respaldá PDFs e imágenes en tu propio Google Drive (solo archivos creados por Brotea). Sin conectar, todo sigue funcionando local.'}
+                </span>
+              </div>
+            </div>
+
+            <div className="settings-drive-actions">
+              {driveState.isConnected ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={driveBusy !== null}
+                    onClick={() => void handleSyncDriveNow()}
+                  >
+                    {driveBusy === 'sync' ? (
+                      <>
+                        <Loader2 size={14} strokeWidth={2} className="spin-icon" />
+                        <span>Sincronizando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw size={14} strokeWidth={1.9} />
+                        <span>
+                          Sincronizar ahora
+                          {pendingDriveCount > 0 ? ` (${pendingDriveCount})` : ''}
+                        </span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={driveBusy !== null}
+                    onClick={() => void handleDisconnectDrive()}
+                  >
+                    <span>
+                      {driveBusy === 'disconnect' ? 'Desconectando...' : 'Desconectar'}
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={!driveState.isConfigured || driveBusy !== null}
+                  onClick={() => void handleConnectDrive()}
+                >
+                  {driveBusy === 'connect' ? (
+                    <>
+                      <Loader2 size={14} strokeWidth={2} className="spin-icon" />
+                      <span>Conectando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Cloud size={14} strokeWidth={1.9} />
+                      <span>
+                        {driveState.needsReconnect
+                          ? 'Reconectar Google Drive'
+                          : 'Conectar Google Drive'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+
+            {driveFeedback && (
+              <div
+                className={
+                  driveFeedback.kind === 'error'
+                    ? 'auth-error-banner'
+                    : 'auth-info-banner'
+                }
+                role={driveFeedback.kind === 'error' ? 'alert' : 'status'}
+              >
+                {driveFeedback.text}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 6. Cuenta conectada */}
         <section className="settings-section" aria-labelledby="settings-account-heading">
           <div className="settings-section-head">
             <h3 id="settings-account-heading" className="settings-section-title">

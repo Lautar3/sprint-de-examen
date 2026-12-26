@@ -169,6 +169,40 @@ export async function deleteAsset(id: string): Promise<void> {
   }
 }
 
+export async function updateAssetDriveFileId(
+  id: string,
+  driveFileId: string | null
+): Promise<LocalAssetRecord | null> {
+  if (!id) return null;
+  const existing = await getAsset(id);
+  if (!existing) return null;
+
+  const updated: LocalAssetRecord = {
+    ...existing,
+    driveFileId,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const db = await openLocalAssetsDB();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(ASSETS_STORE, 'readwrite');
+    const store = tx.objectStore(ASSETS_STORE);
+    store.put(updated);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () =>
+      reject(tx.error ?? new Error('No se pudo actualizar driveFileId en IndexedDB.'));
+  });
+
+  return updated;
+}
+
+export async function listPendingDriveAssets(
+  userId?: string | null
+): Promise<LocalAssetRecord[]> {
+  const all = await listAssetsByUser(userId);
+  return all.filter((asset) => !asset.driveFileId);
+}
+
 export async function deleteAssets(ids: Iterable<string>): Promise<void> {
   const uniqueIds = Array.from(new Set(ids)).filter(Boolean);
   if (uniqueIds.length === 0) return;

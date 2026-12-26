@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Check,
   Circle,
+  Cloud,
   Eraser,
   FileDown,
   FileUp,
@@ -41,6 +42,18 @@ import { ExportPdfModal } from './ExportPdfModal';
 import { extractNotebookAssetIds, extractPdfAssetFromElements } from '../services/notesService';
 import { LinkifiedText } from '../utils/linkify';
 import { deleteAssets, getAsset, saveAsset } from '../utils/localAssets';
+import {
+  connectGoogleDrive,
+  deleteAssetFromDrive,
+  downloadAssetFromDrive,
+  getGoogleDriveState,
+  getGoogleDriveToken,
+  GoogleDriveAuthError,
+  isGoogleDriveConnected,
+  subscribeGoogleDriveState,
+  uploadLocalAssetToDriveById,
+  type GoogleDriveConnectionState,
+} from '../utils/googleDriveSync';
 import {
   formatFileSizeLabel,
   renderPdfBlobToPageUrls,
@@ -356,15 +369,35 @@ export function WhiteboardView({
   const [missingPdfAsset, setMissingPdfAsset] =
     useState<LocalAssetMetadata | null>(null);
   const [isLoadingPdfAsset, setIsLoadingPdfAsset] = useState<boolean>(false);
+  const [isDownloadingFromDrive, setIsDownloadingFromDrive] =
+    useState<boolean>(false);
+  const [isConnectingDrive, setIsConnectingDrive] = useState<boolean>(false);
   const [isRelinkingPdf, setIsRelinkingPdf] = useState<boolean>(false);
   const [relinkError, setRelinkError] = useState<string | null>(null);
   const [pdfReloadNonce, setPdfReloadNonce] = useState<number>(0);
+  const [driveState, setDriveState] = useState<GoogleDriveConnectionState>(() =>
+    getGoogleDriveState()
+  );
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const relinkPdfInputRef = useRef<HTMLInputElement | null>(null);
   const trackedAssetIdsRef = useRef<Set<string>>(
     new Set(extractNotebookAssetIds(notebook.elements, notebook.pdfAsset))
+  );
+  const trackedDriveIdsByAssetRef = useRef<Map<string, string>>(
+    (() => {
+      const map = new Map<string, string>();
+      if (notebook.pdfAsset?.assetId && notebook.pdfAsset.driveFileId) {
+        map.set(notebook.pdfAsset.assetId, notebook.pdfAsset.driveFileId);
+      }
+      for (const el of notebook.elements) {
+        if (el.type === 'image' && el.assetId && el.driveFileId) {
+          map.set(el.assetId, el.driveFileId);
+        }
+      }
+      return map;
+    })()
   );
   const imageObjectUrlsRef = useRef<Map<string, string>>(new Map());
   const interactionRef = useRef<ActiveInteraction | null>(null);
@@ -406,26 +439,44 @@ export function WhiteboardView({
     return indices.join(',');
   }, [elements]);
 
-  const userImageAssetIdsKey = useMemo(() => {
-    const ids = Array.from(
-      new Set(
-        elements
-          .filter(
-            (el): el is ImageElement =>
-              el.type === 'image' && !el.locked && Boolean(el.assetId) && !el.dataUrl
-          )
-          .map((el) => el.assetId as string)
-      )
-    ).sort();
-    return ids.join(',');
+  const userImageAssetSpecsKey = useMemo(() => {
+    const entries = new Map<string, string>();
+    for (const el of elements) {
+      if (el.type === 'image' && !el.locked && el.assetId && !el.dataUrl) {
+        entries.set(el.assetId, el.driveFileId ?? '');
+      }
+    }
+    return Array.from(entries.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([assetId, driveId]) => `${assetId}::${driveId}`)
+      .join('|');
   }, [elements]);
 
-  // Hydrate PDF pages from local IndexedDB Blob (never base64 in cloud sync)
+  const missingDriveImagesCount = useMemo(() => {
+    return elements.filter(
+      (el) =>
+        el.type === 'image' &&
+        !el.locked &&
+        !el.dataUrl &&
+        Boolean(el.assetId) &&
+        Boolean(el.driveFileId) &&
+        Boolean(missingImageAssetIds[el.assetId!])
+    ).length;
+  }, [elements, missingImageAssetIds]);
+
+  useEffect(() => {
+    return subscribeGoogleDriveState(() => {
+      setDriveState(getGoogleDriveState());
+    });
+  }, []);
+
+  // Hydrate PDF pages from local IndexedDB Blob (or auto-download from Google Drive if connected)
   useEffect(() => {
     const pdfAssetId = activePdfAsset?.assetId;
     if (!pdfAssetId || !pdfPageIndicesKey) {
       setMissingPdfAsset(null);
       setIsLoadingPdfAsset(false);
+      setIsDownloadingFromDrive(false);
       setResolvedPdfPageUrls({});
       return;
     }
@@ -440,9 +491,57 @@ export function WhiteboardView({
     setIsLoadingPdfAsset(true);
     setRelinkError(null);
 
-    getAsset(pdfAssetId)
-      .then(async (record) => {
+    const hydratePdf = async () => {
+      try {
+        let record = await getAsset(pdfAssetId);
         if (cancelled) return;
+
+        if (!record && activePdfAsset.driveFileId) {
+          const token = getGoogleDriveToken();
+          if (token) {
+            setIsDownloadingFromDrive(true);
+            try {
+              const downloadedBlob = await downloadAssetFromDrive(
+                activePdfAsset.driveFileId,
+                token
+              );
+              if (cancelled) return;
+              record = await saveAsset({
+                id: pdfAssetId,
+                userId,
+                name: activePdfAsset.fileName || 'Documento.pdf',
+                mimeType: activePdfAsset.mimeType || 'application/pdf',
+                size: downloadedBlob.size,
+                blob: downloadedBlob,
+                driveFileId: activePdfAsset.driveFileId,
+              });
+              trackedAssetIdsRef.current.add(record.id);
+              trackedDriveIdsByAssetRef.current.set(
+                record.id,
+                activePdfAsset.driveFileId
+              );
+            } catch (downloadErr) {
+              if (cancelled) return;
+              const msg =
+                downloadErr instanceof Error && downloadErr.message
+                  ? downloadErr.message
+                  : 'No se pudo descargar el PDF desde Google Drive.';
+              setRelinkError(msg);
+              setMissingPdfAsset(activePdfAsset);
+              setResolvedPdfPageUrls({});
+              setIsLoadingPdfAsset(false);
+              setIsDownloadingFromDrive(false);
+              return;
+            } finally {
+              if (!cancelled) {
+                setIsDownloadingFromDrive(false);
+              }
+            }
+          }
+        }
+
+        if (cancelled) return;
+
         if (!record) {
           setMissingPdfAsset(activePdfAsset);
           setResolvedPdfPageUrls({});
@@ -459,31 +558,75 @@ export function WhiteboardView({
         revokeRendered = rendered.revoke;
         setResolvedPdfPageUrls(rendered.urls);
         setIsLoadingPdfAsset(false);
-      })
-      .catch((err) => {
+      } catch (err) {
         if (cancelled) return;
         console.error('[Whiteboard] Error cargando PDF local desde IndexedDB:', err);
         setMissingPdfAsset(activePdfAsset);
         setResolvedPdfPageUrls({});
         setIsLoadingPdfAsset(false);
-      });
+        setIsDownloadingFromDrive(false);
+      }
+    };
+
+    void hydratePdf();
 
     return () => {
       cancelled = true;
       revokeRendered?.();
     };
-  }, [activePdfAsset, pdfPageIndicesKey, pdfReloadNonce]);
+  }, [activePdfAsset, pdfPageIndicesKey, pdfReloadNonce, driveState.isConnected, userId]);
 
-  // Hydrate user-imported images from local IndexedDB Blobs into in-memory Object URLs
+  // Hydrate user-imported images from IndexedDB Blobs (or auto-download from Google Drive if connected)
   useEffect(() => {
-    if (!userImageAssetIdsKey) return;
+    if (!userImageAssetSpecsKey) return;
     let cancelled = false;
-    const neededIds = userImageAssetIdsKey.split(',').filter(Boolean);
+    const specs = userImageAssetSpecsKey
+      .split('|')
+      .filter(Boolean)
+      .map((entry) => {
+        const [assetId, driveFileId] = entry.split('::');
+        return { assetId, driveFileId: driveFileId || null };
+      });
 
     void Promise.all(
-      neededIds.map(async (assetId) => {
+      specs.map(async ({ assetId, driveFileId }) => {
         if (imageObjectUrlsRef.current.has(assetId)) return;
-        const record = await getAsset(assetId);
+        let record = await getAsset(assetId);
+        if (cancelled) return;
+
+        if (!record && driveFileId) {
+          const token = getGoogleDriveToken();
+          if (token) {
+            try {
+              const downloadedBlob = await downloadAssetFromDrive(
+                driveFileId,
+                token
+              );
+              if (cancelled) return;
+              const matchEl = elementsRef.current.find(
+                (el): el is ImageElement =>
+                  el.type === 'image' && el.assetId === assetId
+              );
+              record = await saveAsset({
+                id: assetId,
+                userId,
+                name: matchEl?.fileName || 'imagen.png',
+                mimeType:
+                  matchEl?.mimeType || downloadedBlob.type || 'image/png',
+                size: downloadedBlob.size,
+                blob: downloadedBlob,
+                driveFileId,
+              });
+              trackedAssetIdsRef.current.add(record.id);
+              trackedDriveIdsByAssetRef.current.set(record.id, driveFileId);
+            } catch (err) {
+              if (err instanceof GoogleDriveAuthError) {
+                console.warn('[Whiteboard] Token de Drive vencido al bajar imagen.');
+              }
+            }
+          }
+        }
+
         if (cancelled) return;
         if (!record) {
           setMissingImageAssetIds((prev) =>
@@ -506,7 +649,7 @@ export function WhiteboardView({
     return () => {
       cancelled = true;
     };
-  }, [userImageAssetIdsKey]);
+  }, [userImageAssetSpecsKey, driveState.isConnected, userId]);
 
   // Revoke all user image Object URLs on unmount
   useEffect(() => {
@@ -518,6 +661,23 @@ export function WhiteboardView({
       urlMap.clear();
     };
   }, []);
+
+  const handleConnectDriveAndDownload = async () => {
+    setRelinkError(null);
+    setIsConnectingDrive(true);
+    try {
+      await connectGoogleDrive();
+      setPdfReloadNonce((n) => n + 1);
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'No se pudo conectar con Google Drive.';
+      setRelinkError(msg);
+    } finally {
+      setIsConnectingDrive(false);
+    }
+  };
 
   const handleRelinkPdfChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -553,6 +713,24 @@ export function WhiteboardView({
       );
       setMissingPdfAsset(null);
       setPdfReloadNonce((n) => n + 1);
+
+      if (!saved.driveFileId && isGoogleDriveConnected()) {
+        void uploadLocalAssetToDriveById(saved.id)
+          .then((driveFileId) => {
+            if (!driveFileId) return;
+            trackedDriveIdsByAssetRef.current.set(saved.id, driveFileId);
+            setElements((prev) =>
+              prev.map((el) =>
+                el.type === 'image' && el.locked && el.assetId === saved.id
+                  ? { ...el, driveFileId }
+                  : el
+              )
+            );
+          })
+          .catch((err) => {
+            console.warn('[GoogleDrive] Error subiendo PDF revinculado:', err);
+          });
+      }
     } catch (err) {
       const msg =
         err instanceof Error && err.message
@@ -671,7 +849,7 @@ export function WhiteboardView({
       if (isDirtyRef.current) {
         void onSaveBoard(notebook.id, finalPayload);
       }
-      // Clean up IndexedDB Blobs for any image/PDF removed from this notebook
+      // Clean up IndexedDB Blobs (and best-effort Google Drive files) for removed assets
       const remainingAssetIds = new Set(
         extractNotebookAssetIds(finalPayload.elements)
       );
@@ -680,6 +858,12 @@ export function WhiteboardView({
       );
       if (orphanedAssetIds.length > 0) {
         void deleteAssets(orphanedAssetIds);
+        for (const orphanId of orphanedAssetIds) {
+          const driveId = trackedDriveIdsByAssetRef.current.get(orphanId);
+          if (driveId) {
+            void deleteAssetFromDrive(driveId);
+          }
+        }
       }
     };
   }, [notebook.id, onSaveBoard]);
@@ -939,6 +1123,25 @@ export function WhiteboardView({
       setElements((prev) => [...prev, newImg]);
       setSelectedIds([newImg.id]);
       setTool('select');
+
+      // Background upload to Google Drive when connected (never blocks local insertion)
+      if (isGoogleDriveConnected()) {
+        void uploadLocalAssetToDriveById(saved.id)
+          .then((driveFileId) => {
+            if (!driveFileId) return;
+            trackedDriveIdsByAssetRef.current.set(saved.id, driveFileId);
+            setElements((prev) =>
+              prev.map((el) =>
+                el.id === newImg.id && el.type === 'image'
+                  ? { ...el, driveFileId }
+                  : el
+              )
+            );
+          })
+          .catch((err) => {
+            console.warn('[GoogleDrive] Error subiendo imagen en segundo plano:', err);
+          });
+      }
     },
     [pushHistory, screenToWorld, userId]
   );
@@ -2230,7 +2433,7 @@ export function WhiteboardView({
         onChange={(e) => void handleRelinkPdfChange(e)}
       />
 
-      {missingPdfAsset && (
+      {isDownloadingFromDrive && (
         <div
           className="wb-missing-asset-banner"
           role="status"
@@ -2238,19 +2441,55 @@ export function WhiteboardView({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="wb-missing-asset-info">
-            <span className="wb-missing-asset-icon" aria-hidden="true">
-              <FileWarning size={17} strokeWidth={1.9} />
+            <span className="wb-missing-asset-icon is-drive" aria-hidden="true">
+              <Loader2 size={17} strokeWidth={2} className="spin-icon" />
             </span>
             <div className="wb-missing-asset-text">
               <strong className="wb-missing-asset-title">
-                PDF guardado en otro dispositivo
+                Descargando PDF desde Google Drive...
+              </strong>
+              <span className="wb-missing-asset-desc">
+                Se guardará automáticamente en el almacenamiento local de este dispositivo.
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isDownloadingFromDrive && missingPdfAsset && (
+        <div
+          className="wb-missing-asset-banner"
+          role="status"
+          aria-live="polite"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="wb-missing-asset-info">
+            <span
+              className={`wb-missing-asset-icon ${
+                missingPdfAsset.driveFileId ? 'is-drive' : ''
+              }`}
+              aria-hidden="true"
+            >
+              {missingPdfAsset.driveFileId ? (
+                <Cloud size={17} strokeWidth={1.9} />
+              ) : (
+                <FileWarning size={17} strokeWidth={1.9} />
+              )}
+            </span>
+            <div className="wb-missing-asset-text">
+              <strong className="wb-missing-asset-title">
+                {missingPdfAsset.driveFileId
+                  ? 'PDF disponible en tu Google Drive'
+                  : 'PDF guardado en otro dispositivo'}
               </strong>
               <span className="wb-missing-asset-desc">
                 «{missingPdfAsset.fileName}»
                 {missingPdfAsset.size > 0
                   ? ` (${formatFileSizeLabel(missingPdfAsset.size)})`
                   : ''}{' '}
-                no está en el almacenamiento local de este equipo. Tus apuntes y trazos siguen intactos.
+                {missingPdfAsset.driveFileId
+                  ? 'todavía no se descargó en este equipo. Conectá Google Drive para bajarlo automáticamente o vinculalo desde este dispositivo.'
+                  : 'no está en el almacenamiento local de este equipo. Tus apuntes y trazos siguen intactos.'}
               </span>
               {relinkError && (
                 <span className="wb-missing-asset-error">{relinkError}</span>
@@ -2258,26 +2497,114 @@ export function WhiteboardView({
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary btn-sm wb-missing-asset-btn"
-            disabled={isRelinkingPdf}
-            onClick={() => relinkPdfInputRef.current?.click()}
-          >
-            {isRelinkingPdf ? (
-              <>
-                <Loader2 size={14} strokeWidth={2} className="spin-icon" />
-                <span>Vinculando...</span>
-              </>
-            ) : (
-              <>
-                <FileUp size={14} strokeWidth={2} />
-                <span>Vincular archivo PDF desde este dispositivo</span>
-              </>
+          <div className="wb-missing-asset-actions">
+            {missingPdfAsset.driveFileId && driveState.isConfigured && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm wb-missing-asset-btn"
+                disabled={isConnectingDrive || isRelinkingPdf}
+                onClick={() => void handleConnectDriveAndDownload()}
+              >
+                {isConnectingDrive ? (
+                  <>
+                    <Loader2 size={14} strokeWidth={2} className="spin-icon" />
+                    <span>Conectando...</span>
+                  </>
+                ) : (
+                  <>
+                    <Cloud size={14} strokeWidth={2} />
+                    <span>
+                      {driveState.isConnected
+                        ? 'Reintentar descarga'
+                        : 'Conectar Google Drive y descargar'}
+                    </span>
+                  </>
+                )}
+              </button>
             )}
-          </button>
+
+            <button
+              type="button"
+              className={`btn btn-sm wb-missing-asset-btn ${
+                missingPdfAsset.driveFileId && driveState.isConfigured
+                  ? 'btn-secondary'
+                  : 'btn-primary'
+              }`}
+              disabled={isRelinkingPdf || isConnectingDrive}
+              onClick={() => relinkPdfInputRef.current?.click()}
+            >
+              {isRelinkingPdf ? (
+                <>
+                  <Loader2 size={14} strokeWidth={2} className="spin-icon" />
+                  <span>Vinculando...</span>
+                </>
+              ) : (
+                <>
+                  <FileUp size={14} strokeWidth={2} />
+                  <span>
+                    {missingPdfAsset.driveFileId && driveState.isConfigured
+                      ? 'Vincular PDF local'
+                      : 'Vincular archivo PDF desde este dispositivo'}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       )}
+
+      {!isDownloadingFromDrive &&
+        !missingPdfAsset &&
+        missingDriveImagesCount > 0 &&
+        driveState.isConfigured &&
+        !driveState.isConnected && (
+          <div
+            className="wb-missing-asset-banner"
+            role="status"
+            aria-live="polite"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <div className="wb-missing-asset-info">
+              <span className="wb-missing-asset-icon is-drive" aria-hidden="true">
+                <Cloud size={17} strokeWidth={1.9} />
+              </span>
+              <div className="wb-missing-asset-text">
+                <strong className="wb-missing-asset-title">
+                  Imágenes disponibles en Google Drive
+                </strong>
+                <span className="wb-missing-asset-desc">
+                  Este cuaderno tiene {missingDriveImagesCount}{' '}
+                  {missingDriveImagesCount === 1
+                    ? 'imagen guardada'
+                    : 'imágenes guardadas'}{' '}
+                  en tu Google Drive. Conectalo para descargarlas automáticamente.
+                </span>
+                {relinkError && (
+                  <span className="wb-missing-asset-error">{relinkError}</span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-primary btn-sm wb-missing-asset-btn"
+              disabled={isConnectingDrive}
+              onClick={() => void handleConnectDriveAndDownload()}
+            >
+              {isConnectingDrive ? (
+                <>
+                  <Loader2 size={14} strokeWidth={2} className="spin-icon" />
+                  <span>Conectando...</span>
+                </>
+              ) : (
+                <>
+                  <Cloud size={14} strokeWidth={2} />
+                  <span>Conectar Google Drive y descargar</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
       {/* Floating Left Vertical Toolbar */}
       <aside className="wb-toolbar" aria-label="Herramientas de pizarra">
