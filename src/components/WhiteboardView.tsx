@@ -50,6 +50,7 @@ import {
   getGoogleDriveToken,
   GoogleDriveAuthError,
   isGoogleDriveConnected,
+  preloadGoogleDriveClient,
   subscribeGoogleDriveState,
   uploadLocalAssetToDriveById,
   type GoogleDriveConnectionState,
@@ -465,6 +466,7 @@ export function WhiteboardView({
   }, [elements, missingImageAssetIds]);
 
   useEffect(() => {
+    void preloadGoogleDriveClient();
     return subscribeGoogleDriveState(() => {
       setDriveState(getGoogleDriveState());
     });
@@ -662,21 +664,24 @@ export function WhiteboardView({
     };
   }, []);
 
-  const handleConnectDriveAndDownload = async () => {
+  const handleConnectDriveAndDownload = () => {
     setRelinkError(null);
     setIsConnectingDrive(true);
-    try {
-      await connectGoogleDrive();
-      setPdfReloadNonce((n) => n + 1);
-    } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : 'No se pudo conectar con Google Drive.';
-      setRelinkError(msg);
-    } finally {
-      setIsConnectingDrive(false);
-    }
+    // Invoke synchronously inside click handler to preserve user-gesture activation in PWAs
+    void connectGoogleDrive()
+      .then(() => {
+        setPdfReloadNonce((n) => n + 1);
+      })
+      .catch((err) => {
+        const msg =
+          err instanceof Error && err.message
+            ? err.message
+            : 'No se pudo conectar con Google Drive.';
+        setRelinkError(msg);
+      })
+      .finally(() => {
+        setIsConnectingDrive(false);
+      });
   };
 
   const handleRelinkPdfChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -2503,7 +2508,7 @@ export function WhiteboardView({
                 type="button"
                 className="btn btn-primary btn-sm wb-missing-asset-btn"
                 disabled={isConnectingDrive || isRelinkingPdf}
-                onClick={() => void handleConnectDriveAndDownload()}
+                onClick={handleConnectDriveAndDownload}
               >
                 {isConnectingDrive ? (
                   <>

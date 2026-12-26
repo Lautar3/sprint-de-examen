@@ -65,6 +65,12 @@ let inMemoryAccessToken: string | null = null;
 let tokenExpiresAt: number | null = null;
 let cachedFolderId: string | null = null;
 let gisLoadPromise: Promise<void> | null = null;
+let cachedTokenClient: GisTokenClient | null = null;
+let cachedTokenClientId: string | null = null;
+let pendingTokenRequest: {
+  resolve: (token: string) => void;
+  reject: (err: Error) => void;
+} | null = null;
 
 const stateListeners = new Set<() => void>();
 
@@ -210,81 +216,144 @@ function loadGoogleIdentityScript(): Promise<void> {
   return gisLoadPromise;
 }
 
+function ensureTokenClientSync(clientId: string): GisTokenClient | null {
+  if (!clientId || typeof window === 'undefined') return null;
+
+  if (cachedTokenClient && cachedTokenClientId === clientId) {
+    return cachedTokenClient;
+  }
+
+  const oauth2 = window.google?.accounts?.oauth2;
+  if (!oauth2?.initTokenClient) {
+    return null;
+  }
+
+  cachedTokenClientId = clientId;
+  cachedTokenClient = oauth2.initTokenClient({
+    client_id: clientId,
+    scope: DRIVE_SCOPE,
+    callback: (response) => {
+      const pending = pendingTokenRequest;
+      pendingTokenRequest = null;
+
+      if (response.error || !response.access_token) {
+        const reason =
+          response.error_description ||
+          response.error ||
+          'No se obtuvo autorización de Google Drive.';
+        pending?.reject(new GoogleDriveAuthError(reason));
+        return;
+      }
+
+      const expiresInSec =
+        typeof response.expires_in === 'number' && response.expires_in > 0
+          ? response.expires_in
+          : 3600;
+
+      inMemoryAccessToken = response.access_token;
+      tokenExpiresAt = Date.now() + expiresInSec * 1000;
+      cachedFolderId = null;
+      writeDriveEnabledFlag(true);
+      notifyStateChange();
+      pending?.resolve(response.access_token);
+    },
+    error_callback: (err) => {
+      const pending = pendingTokenRequest;
+      pendingTokenRequest = null;
+
+      if (err.type === 'popup_closed') {
+        pending?.reject(
+          new Error('Cerraste la ventana antes de autorizar Google Drive.')
+        );
+        return;
+      }
+      if (err.type === 'popup_failed_to_open') {
+        pending?.reject(
+          new Error(
+            'El navegador bloqueó la ventana emergente de Google. Permití popups para Brotea e intentá de nuevo.'
+          )
+        );
+        return;
+      }
+      pending?.reject(
+        new Error(
+          err.message || 'No se pudo completar la conexión con Google Drive.'
+        )
+      );
+    },
+  });
+
+  return cachedTokenClient;
+}
+
+/**
+ * Preloads Google Identity Services and pre-initializes the OAuth2 token client
+ * ahead of user clicks so requestAccessToken() runs synchronously on user gesture.
+ */
+export async function preloadGoogleDriveClient(): Promise<boolean> {
+  const clientId = getGoogleClientId();
+  if (!clientId) return false;
+
+  if (ensureTokenClientSync(clientId)) {
+    return true;
+  }
+
+  try {
+    await loadGoogleIdentityScript();
+    return ensureTokenClientSync(clientId) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Prompts the user via Google Identity Services OAuth2 Token Client (scope: drive.file)
  * and stores the resulting access_token in memory along with its expiration timestamp.
+ * Calls tokenClient.requestAccessToken() synchronously when GIS is ready so browsers
+ * and PWAs (Edge/Chrome) preserve the user-gesture activation for the popup.
  */
-export async function connectGoogleDrive(options?: {
+export function connectGoogleDrive(options?: {
   prompt?: '' | 'consent' | 'select_account';
 }): Promise<string> {
   const clientId = getGoogleClientId();
   if (!clientId) {
-    throw new Error(
-      'Falta configurar VITE_GOOGLE_CLIENT_ID en las variables de entorno.'
+    return Promise.reject(
+      new Error(
+        'Falta configurar VITE_GOOGLE_CLIENT_ID en las variables de entorno.'
+      )
     );
   }
 
-  await loadGoogleIdentityScript();
-  const oauth2 = window.google?.accounts?.oauth2;
-  if (!oauth2?.initTokenClient) {
-    throw new Error('Google Identity Services no está disponible en este momento.');
+  const readyClient = ensureTokenClientSync(clientId);
+  if (!readyClient) {
+    // Trigger preload for the next click and avoid calling window.open outside a user gesture
+    void preloadGoogleDriveClient();
+    return Promise.reject(
+      new Error(
+        'Google Drive todavía se está inicializando. Tocá "Conectar Google Drive" de nuevo en un segundo.'
+      )
+    );
+  }
+
+  if (pendingTokenRequest) {
+    pendingTokenRequest.reject(
+      new Error('Se inició una nueva solicitud de conexión con Google Drive.')
+    );
+    pendingTokenRequest = null;
   }
 
   return new Promise<string>((resolve, reject) => {
-    let settled = false;
-
-    const tokenClient = oauth2.initTokenClient({
-      client_id: clientId,
-      scope: DRIVE_SCOPE,
-      callback: (response) => {
-        if (settled) return;
-        settled = true;
-
-        if (response.error || !response.access_token) {
-          const reason =
-            response.error_description ||
-            response.error ||
-            'No se obtuvo autorización de Google Drive.';
-          reject(new GoogleDriveAuthError(reason));
-          return;
-        }
-
-        const expiresInSec =
-          typeof response.expires_in === 'number' && response.expires_in > 0
-            ? response.expires_in
-            : 3600;
-
-        inMemoryAccessToken = response.access_token;
-        tokenExpiresAt = Date.now() + expiresInSec * 1000;
-        cachedFolderId = null;
-        writeDriveEnabledFlag(true);
-        notifyStateChange();
-        resolve(response.access_token);
-      },
-      error_callback: (err) => {
-        if (settled) return;
-        settled = true;
-        if (err.type === 'popup_closed') {
-          reject(new Error('Cerraste la ventana antes de autorizar Google Drive.'));
-          return;
-        }
-        if (err.type === 'popup_failed_to_open') {
-          reject(
-            new Error(
-              'El navegador bloqueó la ventana emergente de Google. Permití popups para Brotea e intentá de nuevo.'
-            )
-          );
-          return;
-        }
-        reject(
-          new Error(
-            err.message || 'No se pudo completar la conexión con Google Drive.'
-          )
-        );
-      },
-    });
-
-    tokenClient.requestAccessToken({ prompt: options?.prompt ?? '' });
+    pendingTokenRequest = { resolve, reject };
+    try {
+      readyClient.requestAccessToken({ prompt: options?.prompt ?? '' });
+    } catch (err) {
+      pendingTokenRequest = null;
+      reject(
+        err instanceof Error
+          ? err
+          : new Error('No se pudo abrir la ventana de autorización de Google.')
+      );
+    }
   });
 }
 

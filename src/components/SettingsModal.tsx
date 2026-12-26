@@ -26,6 +26,7 @@ import {
   disconnectGoogleDrive,
   getGoogleDriveState,
   GoogleDriveAuthError,
+  preloadGoogleDriveClient,
   subscribeGoogleDriveState,
   syncPendingAssetsToDrive,
   type GoogleDriveConnectionState,
@@ -94,6 +95,7 @@ export function SettingsModal({
   const isDark = theme === 'dark';
 
   useEffect(() => {
+    void preloadGoogleDriveClient();
     return subscribeGoogleDriveState(() => {
       setDriveState(getGoogleDriveState());
     });
@@ -115,26 +117,29 @@ export function SettingsModal({
     };
   }, [user?.id, driveState.isConnected]);
 
-  const handleConnectDrive = async () => {
+  const handleConnectDrive = () => {
     setDriveFeedback(null);
     setDriveBusy('connect');
-    try {
-      await connectGoogleDrive();
-      setDriveFeedback({
-        kind: 'info',
-        text: 'Google Drive conectado. Los nuevos PDFs e imágenes se respaldarán en tu carpeta Brotea.',
+    // Invoke synchronously inside click handler to preserve user-gesture activation in Edge/Chrome PWAs
+    void connectGoogleDrive()
+      .then(() => {
+        setDriveFeedback({
+          kind: 'info',
+          text: 'Google Drive conectado. Los nuevos PDFs e imágenes se respaldarán en tu carpeta Brotea.',
+        });
+      })
+      .catch((err) => {
+        setDriveFeedback({
+          kind: 'error',
+          text:
+            err instanceof Error && err.message
+              ? err.message
+              : 'No se pudo conectar con Google Drive.',
+        });
+      })
+      .finally(() => {
+        setDriveBusy(null);
       });
-    } catch (err) {
-      setDriveFeedback({
-        kind: 'error',
-        text:
-          err instanceof Error && err.message
-            ? err.message
-            : 'No se pudo conectar con Google Drive.',
-      });
-    } finally {
-      setDriveBusy(null);
-    }
   };
 
   const handleDisconnectDrive = async () => {
@@ -677,7 +682,7 @@ export function SettingsModal({
                   type="button"
                   className="btn btn-primary btn-sm"
                   disabled={!driveState.isConfigured || driveBusy !== null}
-                  onClick={() => void handleConnectDrive()}
+                  onClick={handleConnectDrive}
                 >
                   {driveBusy === 'connect' ? (
                     <>
