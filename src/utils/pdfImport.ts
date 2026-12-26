@@ -7,6 +7,17 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 export const MAX_PDF_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 export const MAX_PDF_IMPORT_PAGES = 30;
+export const MAX_PDF_CANVAS_HEIGHT = 2400;
+const MAX_PDF_IMAGE_PIXELS = 4096 * 4096;
+const PDF_MAGIC_BYTES = [0x25, 0x50, 0x44, 0x46, 0x2d] as const; // "%PDF-"
+
+function hasPdfMagicBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < PDF_MAGIC_BYTES.length) return false;
+  for (let i = 0; i < PDF_MAGIC_BYTES.length; i++) {
+    if (bytes[i] !== PDF_MAGIC_BYTES[i]) return false;
+  }
+  return true;
+}
 
 export interface PdfImportResult {
   elements: ImageElement[];
@@ -44,6 +55,9 @@ export function validatePdfFile(file: File): string | null {
   if (!isPdfMime && !isPdfExt) {
     return 'Seleccioná un archivo en formato PDF (.pdf).';
   }
+  if (file.size === 0) {
+    return 'El archivo PDF está vacío.';
+  }
   if (file.size > MAX_PDF_SIZE_BYTES) {
     return 'El archivo PDF supera el máximo permitido de 20 MB.';
   }
@@ -64,8 +78,16 @@ export async function renderPdfFileToBoardElements(
   }
 
   const arrayBuffer = await file.arrayBuffer();
+  const pdfBytes = new Uint8Array(arrayBuffer);
+  if (!hasPdfMagicBytes(pdfBytes)) {
+    throw new Error('El archivo seleccionado no es un PDF válido.');
+  }
+
+  // Note: pdfjs-dist v6 permanently removed eval() support (no isEvalSupported option).
   const loadingTask = pdfjsLib.getDocument({
-    data: new Uint8Array(arrayBuffer),
+    data: pdfBytes,
+    enableXfa: false,
+    maxImageSize: MAX_PDF_IMAGE_PIXELS,
   });
   const pdfDoc = await loadingTask.promise;
 
@@ -80,17 +102,21 @@ export async function renderPdfFileToBoardElements(
       const page = await pdfDoc.getPage(pageNum);
       const baseViewport = page.getViewport({ scale: 1 });
 
-      // Render crisp but compact (~1100px wide) so both mobile and Supabase sync stay fast
+      // Render crisp but compact (~1100px wide) and cap height to avoid extreme-aspect canvas spikes
       const targetPixelWidth = 1100;
-      const renderScale = Math.min(
-        2,
-        Math.max(1, targetPixelWidth / Math.max(1, baseViewport.width))
-      );
+      const baseWidth = Math.max(1, baseViewport.width);
+      const baseHeight = Math.max(1, baseViewport.height);
+      const widthScale = Math.min(2, Math.max(1, targetPixelWidth / baseWidth));
+      const maxHeightScale = MAX_PDF_CANVAS_HEIGHT / baseHeight;
+      const renderScale = Math.min(widthScale, maxHeightScale);
       const viewport = page.getViewport({ scale: renderScale });
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(viewport.width));
-      canvas.height = Math.max(1, Math.round(viewport.height));
+      canvas.height = Math.max(
+        1,
+        Math.min(MAX_PDF_CANVAS_HEIGHT, Math.round(viewport.height))
+      );
 
       const ctx = canvas.getContext('2d');
       if (!ctx) {

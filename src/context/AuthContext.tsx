@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -185,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     hasRecoveryParamsInUrl
   );
   const [authError, setAuthError] = useState<string | null>(null);
+  const lastUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -197,6 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // If launching offline with a cached user, enter the workspace immediately without redirecting to AuthScreen
     if (!isNavigatorOnline() && cachedUser) {
+      lastUserIdRef.current = cachedUser.id;
       setUser(cachedUser);
       setIsGuest(false);
       writeStoredGuest(false);
@@ -210,6 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) {
           console.error('[Auth] Error obteniendo sesión inicial:', error.message);
           if (isNetworkError(error) && cachedUser) {
+            lastUserIdRef.current = cachedUser.id;
             setUser(cachedUser);
             setIsGuest(false);
             writeStoredGuest(false);
@@ -219,15 +223,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         const sessionUser = data.session?.user ?? null;
         if (sessionUser) {
+          lastUserIdRef.current = sessionUser.id;
           saveCachedUser(sessionUser);
           setUser(sessionUser);
           setIsGuest(false);
           writeStoredGuest(false);
         } else if (!isNavigatorOnline() && cachedUser) {
+          lastUserIdRef.current = cachedUser.id;
           setUser(cachedUser);
           setIsGuest(false);
           writeStoredGuest(false);
         } else {
+          lastUserIdRef.current = null;
           clearCachedUser();
           setUser(null);
         }
@@ -237,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!isMounted) return;
         console.error('[Auth] Error inesperado obteniendo sesión:', err);
         if (cachedUser) {
+          lastUserIdRef.current = cachedUser.id;
           setUser(cachedUser);
           setIsGuest(false);
           writeStoredGuest(false);
@@ -253,21 +261,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       const nextUser = session?.user ?? null;
       if (nextUser) {
+        lastUserIdRef.current = nextUser.id;
         saveCachedUser(nextUser);
         setUser(nextUser);
         setAuthError(null);
         setIsGuest(false);
         writeStoredGuest(false);
       } else if (event === 'SIGNED_OUT') {
+        const prevUserId = lastUserIdRef.current ?? readCachedUser()?.id ?? null;
+        lastUserIdRef.current = null;
         setIsPasswordRecovery(false);
-        clearCachedUser();
         setUser(null);
+        void clearUserOfflineData(prevUserId);
       } else if (!isNavigatorOnline()) {
         const offlineUser = readCachedUser();
         if (offlineUser) {
+          lastUserIdRef.current = offlineUser.id;
           setUser(offlineUser);
         }
       } else {
+        lastUserIdRef.current = null;
         setUser(null);
       }
       setLoading(false);
@@ -515,6 +528,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (data.user) {
+        lastUserIdRef.current = data.user.id;
         saveCachedUser(data.user);
         setUser(data.user);
       }
@@ -548,17 +562,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsGuest(false);
     writeStoredGuest(false);
 
-    const currentUserId = user?.id ?? readCachedUser()?.id ?? null;
+    const currentUserId =
+      user?.id ?? lastUserIdRef.current ?? readCachedUser()?.id ?? null;
+    lastUserIdRef.current = null;
     await clearUserOfflineData(currentUserId);
 
-    if (supabase && isNavigatorOnline()) {
-      try {
-        const { error } = await supabase.auth.signOut();
-        if (error) {
-          console.error('[Auth] Error al cerrar sesión:', error.message);
+    if (supabase) {
+      if (isNavigatorOnline()) {
+        try {
+          const { error } = await supabase.auth.signOut();
+          if (error) {
+            console.error('[Auth] Error al cerrar sesión:', error.message);
+            await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          }
+        } catch (err) {
+          console.error('[Auth] Error inesperado al cerrar sesión:', err);
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         }
-      } catch (err) {
-        console.error('[Auth] Error inesperado al cerrar sesión:', err);
+      } else {
+        try {
+          const { error } = await supabase.auth.signOut({ scope: 'local' });
+          if (error) {
+            console.error(
+              '[Auth] Error al cerrar sesión localmente:',
+              error.message
+            );
+          }
+        } catch (err) {
+          console.error(
+            '[Auth] Error inesperado al cerrar sesión localmente:',
+            err
+          );
+        }
       }
     }
     setUser(null);
